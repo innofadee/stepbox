@@ -1,0 +1,199 @@
+import { DRUM_KITS, DRUM_LANE_DEFS, SYNTH_ENGINES, SYNTH_PRESETS } from './presets.js';
+
+export { DRUM_LANE_DEFS, SYNTH_ENGINES };
+
+export const MAX_STEPS = 64;
+export const NUM_TRACKS = 6;
+export const NUM_PATTERNS = 8;
+export const PATTERN_NAMES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+
+export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+export const SCALES = {
+  minor: { label: 'Minor', intervals: [0, 2, 3, 5, 7, 8, 10] },
+  major: { label: 'Major', intervals: [0, 2, 4, 5, 7, 9, 11] },
+  pentatonic: { label: 'Min Pent', intervals: [0, 3, 5, 7, 10] },
+  dorian: { label: 'Dorian', intervals: [0, 2, 3, 5, 7, 9, 10] },
+  chromatic: { label: 'Chromatic', intervals: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }
+};
+
+export function midiToFreq(midi) {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+export function midiToName(midi) {
+  const n = NOTE_NAMES[((midi % 12) + 12) % 12];
+  const o = Math.floor(midi / 12) - 1;
+  return `${n}${o}`;
+}
+
+export function createStep(active = false, note = 60, velocity = 0.85, prob = 100, ratchet = 1) {
+  return { active, note, velocity, prob, ratchet };
+}
+
+export function createEmptySteps(defaultNote = 60) {
+  return Array.from({ length: MAX_STEPS }, () => createStep(false, defaultNote, 0.85, 100));
+}
+
+export function createEmptyDrumLanes() {
+  return DRUM_LANE_DEFS.map((lane) => createEmptySteps(lane.note));
+}
+
+function makeSynthTrack(id, name, short, color, presetId, midiChannel) {
+  const p = SYNTH_PRESETS.find((x) => x.id === presetId) || SYNTH_PRESETS[0];
+  return {
+    id,
+    name,
+    short,
+    isDrum: false,
+    engine: p.engine,
+    presetId: p.id,
+    presetName: p.name,
+    color,
+    mute: false,
+    solo: false,
+    level: p.level,
+    pan: id === 2 ? -0.14 : id === 4 ? 0.14 : 0,
+    tune: p.tune,
+    decay: p.decay,
+    filter: p.filter,
+    drive: p.drive,
+    reverb: p.reverb,
+    delay: p.delay,
+    defaultNote: p.note,
+    arp: { enabled: false, mode: 'up', octaves: 1, rate: 2 },
+    midiChannel,
+    midiEnabled: true
+  };
+}
+
+export function createDefaultTracks() {
+  const kit = DRUM_KITS[1]; // 909 Club starter kit
+  const drumTrack = {
+    id: 0,
+    name: 'DRUMS',
+    short: 'DRM',
+    isDrum: true,
+    engine: 'drum',
+    presetId: kit.id,
+    presetName: kit.name,
+    color: '#f59e0b',
+    mute: false,
+    solo: false,
+    level: 0.92,
+    pan: 0,
+    tune: 0,
+    decay: 0.5,
+    filter: 0.78,
+    drive: 0.35,
+    reverb: 0.14,
+    delay: 0.08,
+    defaultNote: 36,
+    selectedLane: 0,
+    midiChannel: 10, // Standard MIDI drum channel
+    midiEnabled: true,
+    lanes: DRUM_LANE_DEFS.map((def, i) => ({
+      id: def.id,
+      key: def.key,
+      label: def.label,
+      short: def.short,
+      note: def.note,
+      color: def.color,
+      mute: false,
+      ...kit.lanes[i]
+    }))
+  };
+
+  return [
+    drumTrack,
+    makeSynthTrack(1, 'BASS', 'BAS', '#38bdf8', 'bass-analog', 2),
+    makeSynthTrack(2, 'FM', 'FM', '#a78bfa', 'fm-bell', 3),
+    makeSynthTrack(3, 'PAD', 'PAD', '#4ade80', 'pad-juno', 4),
+    makeSynthTrack(4, 'LEAD', 'LD', '#fb7185', 'lead-saw', 5),
+    makeSynthTrack(5, 'PLUCK', 'PLK', '#2dd4bf', 'pluck-house', 6)
+  ];
+}
+
+export function createEmptyPattern(name = 'A', length = 16, tracks = createDefaultTracks()) {
+  return {
+    name,
+    length,
+    tracks: tracks.map((t) => (t.isDrum ? createEmptyDrumLanes() : createEmptySteps(t.defaultNote)))
+  };
+}
+
+function setSteps(arr, indices, notes, vel = 0.85, prob = 100) {
+  indices.forEach((idx, i) => {
+    if (idx < 0 || idx >= MAX_STEPS) return;
+    const note = Array.isArray(notes) ? notes[i % notes.length] : notes;
+    arr[idx] = createStep(true, note, Array.isArray(vel) ? vel[i % vel.length] : vel, prob);
+  });
+}
+
+export function createDemoProject() {
+  const tracks = createDefaultTracks();
+  const patterns = PATTERN_NAMES.map((name) => createEmptyPattern(name, 16, tracks));
+
+  // Pattern A — Skiff-inspired 1-track drum kit + 5 synth layers (A minor)
+  const pA = patterns[0];
+  pA.length = 16;
+  const dA = pA.tracks[0];
+  setSteps(dA[0], [0, 4, 8, 12, 14], 36, [0.95, 0.9, 0.95, 0.9, 0.65]); // Kick
+  setSteps(dA[1], [4, 12], 38, [0.85, 0.9]); // Snare
+  setSteps(dA[2], [4, 12], 39, [0.62, 0.68]); // Clap layer
+  setSteps(dA[3], [0, 2, 4, 6, 8, 10, 11, 12, 14, 15], 42, [0.7, 0.42, 0.72, 0.45, 0.7, 0.45, 0.55, 0.72, 0.5, 0.62], 95); // CH
+  setSteps(dA[4], [6, 14], 46, [0.58, 0.64], 88); // OH
+  setSteps(dA[5], [3, 9, 15], 48, [0.62, 0.58, 0.68], 85); // Perc
+
+  setSteps(pA.tracks[1], [0, 3, 6, 8, 10, 14], [45, 45, 48, 43, 45, 50], [0.92, 0.72, 0.82, 0.85, 0.76, 0.84]); // Bass
+  setSteps(pA.tracks[2], [2, 7, 10, 13], [69, 72, 67, 64], [0.72, 0.66, 0.78, 0.68], 85); // FM Bell
+  setSteps(pA.tracks[3], [0, 8], [57, 55], [0.68, 0.64]); // Pad
+  setSteps(pA.tracks[5], [1, 5, 9, 13], [60, 64, 67, 72], [0.56, 0.62, 0.58, 0.66], 82); // Pluck
+
+  // Pattern B — variation
+  const pB = patterns[1];
+  pB.length = 16;
+  const dB = pB.tracks[0];
+  setSteps(dB[0], [0, 3, 6, 8, 12, 15], 36, [0.95, 0.75, 0.82, 0.92, 0.9, 0.72]);
+  setSteps(dB[1], [4, 12, 15], 38, [0.88, 0.92, 0.52], 90);
+  setSteps(dB[2], [4, 11, 12], 39, [0.7, 0.5, 0.72]);
+  setSteps(dB[3], [0, 2, 4, 6, 7, 8, 10, 12, 14], 42, [0.75, 0.45, 0.72, 0.48, 0.62, 0.72, 0.45, 0.75, 0.55]);
+  setSteps(dB[4], [2, 10], 46, [0.6, 0.62]);
+  setSteps(dB[5], [5, 7, 13], 48, [0.66, 0.52, 0.7]);
+
+  setSteps(pB.tracks[1], [0, 2, 6, 8, 11, 14], [45, 48, 50, 43, 48, 45], 0.84);
+  setSteps(pB.tracks[2], [0, 5, 9, 12, 14], [64, 67, 72, 69, 67], 0.72, 88);
+  setSteps(pB.tracks[3], [0, 6, 12], [57, 60, 55], 0.64);
+  setSteps(pB.tracks[4], [2, 6, 10, 14], [72, 71, 69, 67], 0.62, 80);
+
+  return {
+    version: 2,
+    bpm: 118,
+    swing: 12,
+    humanize: 18,
+    currentPattern: 0,
+    selectedTrack: 0,
+    scale: { root: 9, type: 'minor', octave: 3 },
+    fx: {
+      master: 0.84,
+      reverbMode: 'hall', // 'room' | 'spring' | 'hall'
+      reverbMix: 0.28,
+      reverbDecay: 2.3,
+      delayMix: 0.24,
+      delayTime: 0.375,
+      delayFeedback: 0.44,
+      delayFilter: 2400,
+      modMode: 'off', // 'off' | 'flanger' | 'phaser'
+      modMix: 0.38,
+      modRate: 0.45,
+      vinylAmount: 0.0
+    },
+    midi: {
+      enabled: false,
+      sendClock: false,
+      outputId: ''
+    },
+    tracks,
+    patterns
+  };
+}

@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0e1014" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="StepBox" />
+  <meta name="description" content="A zero-build 6-track PWA groovebox inspired by Skiff firmware on the M-VAVE FM-1." />
+  <title>StepBox — Skiff / FM-1 Groovebox</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Transport Header -->
+    <header class="transport">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span class="brand-name">STEPBOX</span>
+        <span class="brand-sub">FM-1 / SKIFF</span>
+      </div>
+
+      <div class="transport-controls">
+        <button id="btn-play" class="btn-transport btn-play" type="button" aria-label="Play or Stop">
+          <span class="icon-play">▶</span>
+          <span class="label">PLAY</span>
+        </button>
+        <button id="btn-rec" class="btn-transport btn-rec" type="button" aria-label="Toggle live record">
+          <span class="rec-dot"></span>
+          <span class="label">REC</span>
+        </button>
+
+        <div class="bpm-group" aria-label="Tempo BPM">
+          <button id="btn-bpm-dec" class="btn-mini" type="button" aria-label="Decrease BPM">−</button>
+          <div class="readout">
+            <span id="bpm-val" class="readout-val">118</span>
+            <span class="readout-lbl">BPM</span>
+          </div>
+          <button id="btn-bpm-inc" class="btn-mini" type="button" aria-label="Increase BPM">+</button>
+        </div>
+
+        <button id="btn-tap" class="btn-mini btn-tap" type="button">TAP</button>
+      </div>
+
+      <div class="transport-meta">
+        <span id="save-status" class="status-pill">SAVED</span>
+        <button id="midi-pill" class="status-pill status-midi" type="button">MIDI OFF</button>
+      </div>
+    </header>
+
+    <!-- Mini Skiff-style OLED Hardware Screen -->
+    <div class="oled-bar">
+      <div class="oled-bezel" id="oled-bezel" role="button" tabindex="0" aria-label="Tap to switch display mode">
+        <canvas id="oled-canvas" width="380" height="86"></canvas>
+      </div>
+    </div>
+
+    <!-- Pattern & Swing Strip -->
+    <section class="top-strip">
+      <div class="pattern-bar" aria-label="Pattern slots">
+        <span class="strip-label">PTN</span>
+        <div id="pattern-buttons" class="pattern-buttons"></div>
+        <select id="pattern-length" class="compact-select" aria-label="Pattern length">
+          <option value="16">16 ST</option>
+          <option value="32">32 ST</option>
+          <option value="48">48 ST</option>
+          <option value="64">64 ST</option>
+        </select>
+      </div>
+
+      <div class="swing-inline">
+        <label for="swing-slider" class="strip-label">SWG <span id="swing-val">12%</span></label>
+        <input id="swing-slider" type="range" min="0" max="50" value="12" />
+        <label for="hum-slider" class="strip-label" style="margin-left:6px;">HUM <span id="hum-val">18%</span></label>
+        <input id="hum-slider" type="range" min="0" max="100" value="18" />
+      </div>
+    </section>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <aside class="track-rail" aria-label="Tracks">
+        <div id="track-list" class="track-list"></div>
+      </aside>
+
+      <div class="views">
+        <!-- SEQUENCER VIEW (switches between Drum Matrix & Melodic Grid) -->
+        <section id="view-seq" class="view active" aria-label="Step Sequencer">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2 id="seq-mode-title" class="panel-title">DRUM MATRIX</h2>
+              <span id="seq-track-badge" class="track-badge">T1 DRUMS</span>
+            </div>
+            <div class="seq-actions">
+              <div id="page-buttons" class="page-buttons" aria-label="Step pages"></div>
+              <button id="btn-gen-arp" class="btn-chip btn-accent hidden" type="button">GEN ARP</button>
+              <button id="btn-seq-rand" class="btn-chip" type="button">RAND</button>
+              <button id="btn-seq-fill" class="btn-chip" type="button">FILL</button>
+              <button id="btn-seq-clear" class="btn-chip btn-danger-soft" type="button">CLR</button>
+            </div>
+          </div>
+
+          <!-- Drum Multi-Lane Matrix (shown when T1 DRUMS selected) -->
+          <div id="drum-matrix-wrap" class="drum-matrix-wrap hidden">
+            <div id="drum-matrix" class="drum-matrix" role="grid" aria-label="6-lane drum step sequencer"></div>
+          </div>
+
+          <!-- Melodic 16-Step Grid (shown when T2-T6 selected) -->
+          <div id="step-grid" class="step-grid" role="grid" aria-label="16-step sequencer grid"></div>
+
+          <!-- Step Detail Editor -->
+          <div id="step-editor" class="step-editor">
+            <div class="step-editor-head">
+              <span id="edit-step-label" class="strip-label">STEP 01</span>
+              <span id="edit-step-hint" class="hint-text">Tap pad to toggle · Long-press to edit vel / prob</span>
+              <button id="btn-step-edit-toggle" class="btn-chip" type="button">TOGGLE</button>
+            </div>
+            <!-- Quick One-Tap Scale Note Picker (melodic tracks) -->
+            <div id="step-note-row" class="note-picker-wrap">
+              <div class="note-picker-head">
+                <span class="strip-label">NOTE: <strong id="step-note-val">C2</strong></span>
+                <div class="mode-switch">
+                  <button id="btn-step-oct-down" class="btn-chip" type="button">OCT −</button>
+                  <button id="btn-step-oct-up" class="btn-chip" type="button">OCT +</button>
+                </div>
+              </div>
+              <div id="step-note-strip" class="step-note-strip" aria-label="Quick note selector"></div>
+            </div>
+            <div class="step-editor-controls">
+              <div class="knob-row">
+                <label for="step-vel">VEL <span id="step-vel-val">85%</span></label>
+                <input id="step-vel" type="range" min="10" max="100" value="85" />
+              </div>
+              <div class="knob-row">
+                <label for="step-prob">PROB <span id="step-prob-val">100%</span></label>
+                <input id="step-prob" type="range" min="0" max="100" step="5" value="100" />
+              </div>
+              <div class="knob-row">
+                <label>RATCHET <span id="step-ratchet-val">1x</span></label>
+                <div id="step-ratchet-btns" class="ratchet-btns">
+                  <button type="button" class="btn-chip active" data-ratchet="1">1x</button>
+                  <button type="button" class="btn-chip" data-ratchet="2">2x</button>
+                  <button type="button" class="btn-chip" data-ratchet="3">3x</button>
+                  <button type="button" class="btn-chip" data-ratchet="4">4x</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Track Arpeggiator Bar (melodic tracks) -->
+          <div id="arp-bar" class="arp-bar hidden">
+            <div class="arp-bar-row">
+              <button id="btn-arp-toggle" class="btn-chip" type="button">ARP: OFF</button>
+              <select id="arp-mode" class="compact-select" aria-label="Arpeggiator mode">
+                <option value="up">UP</option>
+                <option value="down">DOWN</option>
+                <option value="updown">UP-DN</option>
+                <option value="random">RAND</option>
+              </select>
+              <select id="arp-oct" class="compact-select" aria-label="Arpeggiator octaves">
+                <option value="1">1 OCT</option>
+                <option value="2">2 OCT</option>
+              </select>
+              <select id="arp-rate" class="compact-select" aria-label="Arpeggiator rate">
+                <option value="2">2x</option>
+                <option value="3">3x</option>
+                <option value="4">4x</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <!-- SYNTH / PRESETS VIEW -->
+        <section id="view-synth" class="view" aria-label="Presets and Synthesizer">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2 id="synth-mode-title" class="panel-title">KIT &amp; PRESETS</h2>
+              <span id="synth-track-badge" class="track-badge">T1 DRUMS</span>
+            </div>
+            <button id="btn-audition" class="btn-chip btn-accent" type="button">▶ HIT</button>
+          </div>
+
+          <!-- Drum Kit & Lane selector (for T1 DRUMS) -->
+          <div id="drum-synth-header" class="hidden">
+            <div class="sub-section-label">DRUM KIT PRESETS</div>
+            <div id="drum-kit-grid" class="preset-grid"></div>
+            <div class="sub-section-label" style="margin-top:10px;">EDIT LANE</div>
+            <div id="drum-lane-picker" class="engine-picker"></div>
+          </div>
+
+          <!-- Synth Preset Browser & Engine Picker (for T2-T6) -->
+          <div id="melodic-synth-header">
+            <div id="preset-cat-bar" class="cat-bar"></div>
+            <div id="synth-preset-grid" class="preset-grid"></div>
+            <div class="sub-section-label" style="margin-top:10px;">ENGINE</div>
+            <div class="engine-picker" id="engine-picker" aria-label="Sound engine"></div>
+          </div>
+
+          <div class="synth-grid" id="synth-params"></div>
+        </section>
+
+        <!-- KEYS / LIVE DRUM PADS VIEW -->
+        <section id="view-keys" class="view" aria-label="Keyboard and Performance Pads">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2 id="keys-title" class="panel-title">KEYS &amp; PADS</h2>
+              <div class="mode-switch">
+                <button id="btn-mode-keys" class="btn-chip active" type="button">KEYS</button>
+                <button id="btn-mode-pads" class="btn-chip" type="button">6 PADS</button>
+              </div>
+            </div>
+            <div id="scale-controls" class="scale-controls">
+              <select id="scale-root" class="compact-select" aria-label="Root note"></select>
+              <select id="scale-type" class="compact-select" aria-label="Scale"></select>
+              <button id="btn-oct-down" class="btn-mini" type="button" aria-label="Octave down">−</button>
+              <span id="oct-val" class="strip-label">O3</span>
+              <button id="btn-oct-up" class="btn-mini" type="button" aria-label="Octave up">+</button>
+            </div>
+          </div>
+
+          <div id="piano-toolbar" class="piano-toolbar">
+            <button id="btn-touch-mono" class="btn-chip" type="button">POLY</button>
+            <button id="btn-touch-vel" class="btn-chip active" type="button">TOUCH VEL</button>
+            <button id="btn-scale-glow" class="btn-chip active" type="button">SCALE GLOW</button>
+            <button id="btn-piano-hold" class="btn-chip" type="button">HOLD</button>
+          </div>
+          <div id="keyboard-wrap" class="keyboard-wrap piano-scroll"></div>
+          <div id="live-pads-wrap" class="live-pads-wrap hidden"></div>
+          <p class="view-hint">Slide across keys for glissando · Tap lower on a key for higher velocity · Turn on <strong>REC</strong> to overdub into the sequencer. Desktop keys: A S D F G H J K / W E T Y U.</p>
+        </section>
+
+        <!-- PLAYER / PERFORMANCE FX VIEW -->
+        <section id="view-fx" class="view" aria-label="Performance Effects">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2 class="panel-title">PLAYER FX</h2>
+              <span class="hint-text">Hold pads for live throw, or enable LATCH</span>
+            </div>
+            <div class="seq-actions">
+              <button id="btn-fx-latch" class="btn-chip" type="button">LATCH: OFF</button>
+              <button id="btn-fx-panic" class="btn-chip btn-danger-soft" type="button">FX CLR</button>
+            </div>
+          </div>
+
+          <div id="perf-fx-grid" class="perf-fx-grid"></div>
+
+          <div class="fx-cards">
+            <div class="card">
+              <div class="card-head-row">
+                <h3 class="sub-title" style="margin:0;">REVERB BUS</h3>
+                <div id="reverb-mode-btns" class="mode-switch"></div>
+              </div>
+              <div id="reverb-controls" class="fx-grid-2"></div>
+            </div>
+
+            <div class="card">
+              <h3 class="sub-title" style="margin:0;">DUB DELAY BUS</h3>
+              <div id="delay-controls" class="fx-grid-2"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head-row">
+                <h3 class="sub-title" style="margin:0;">MODULATION &amp; VINYL</h3>
+                <div id="mod-mode-btns" class="mode-switch"></div>
+              </div>
+              <div id="mod-controls" class="fx-grid-2"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- MIXER VIEW -->
+        <section id="view-mix" class="view" aria-label="Mixer">
+          <div class="panel-header">
+            <h2 class="panel-title">MIXER</h2>
+            <button id="btn-unmute-all" class="btn-chip" type="button">UNMUTE ALL</button>
+          </div>
+
+          <div class="mix-grid" id="mixer-channels"></div>
+
+          <div class="card">
+            <h3 class="sub-title" style="margin:0;">MASTER OUTPUT</h3>
+            <div id="master-controls" class="fx-grid-2"></div>
+          </div>
+        </section>
+
+        <!-- MIDI & SETTINGS VIEW -->
+        <section id="view-midi" class="view" aria-label="MIDI and Settings">
+          <div class="panel-header">
+            <h2 class="panel-title">MIDI &amp; PROJECT</h2>
+          </div>
+
+          <div class="settings-grid">
+            <div class="card">
+              <h3 class="sub-title">WEB MIDI OUTPUT (FM-1 / SKIFF)</h3>
+              <p id="midi-status-text" class="card-desc">Not connected. Connect your M-VAVE FM-1 via USB to send notes or clock.</p>
+              <div class="btn-row">
+                <button id="btn-midi-connect" class="btn-chip btn-accent" type="button">CONNECT MIDI</button>
+                <label class="toggle-label">
+                  <input id="chk-midi-enable" type="checkbox" />
+                  <span>Send Notes</span>
+                </label>
+                <label class="toggle-label">
+                  <input id="chk-midi-clock" type="checkbox" />
+                  <span>MIDI Clock</span>
+                </label>
+              </div>
+              <div class="field-row">
+                <label for="midi-output-select" class="strip-label">OUTPUT DEVICE</label>
+                <select id="midi-output-select" class="compact-select full"></select>
+              </div>
+              <div id="midi-channel-grid" class="midi-channel-grid"></div>
+              <p class="card-note">Note: iOS Safari does not support Web MIDI natively. Use the standalone Web Audio synth directly on iPhone/iPad, or open this PWA in a Web MIDI browser app / desktop Chrome or Edge to drive the FM-1 hardware.</p>
+            </div>
+
+            <div class="card">
+              <h3 class="sub-title">PROJECT STORAGE</h3>
+              <p class="card-desc">Your patterns, drum kits, presets, and FX tweaks auto-save to <code>localStorage</code> on this device.</p>
+              <div class="btn-row wrap">
+                <button id="btn-export-json" class="btn-chip" type="button">EXPORT JSON</button>
+                <label class="btn-chip file-label">
+                  IMPORT JSON
+                  <input id="input-import-json" type="file" accept="application/json" hidden />
+                </label>
+                <button id="btn-load-demo" class="btn-chip" type="button">LOAD DEMO</button>
+                <button id="btn-reset-all" class="btn-chip btn-danger-soft" type="button">RESET ALL</button>
+              </div>
+              <div id="install-hint" class="install-hint hidden">
+                <button id="btn-install-pwa" class="btn-chip btn-accent" type="button">INSTALL APP</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Bottom Tab Navigation (6 tabs) -->
+    <nav class="tab-bar tab-bar-6" aria-label="Views">
+      <button class="tab-btn active" data-view="seq" type="button">
+        <span class="tab-icon">▦</span>
+        <span class="tab-label">SEQ</span>
+      </button>
+      <button class="tab-btn" data-view="synth" type="button">
+        <span class="tab-icon">∿</span>
+        <span class="tab-label">SYNTH</span>
+      </button>
+      <button class="tab-btn" data-view="keys" type="button">
+        <span class="tab-icon">♫</span>
+        <span class="tab-label">KEYS</span>
+      </button>
+      <button class="tab-btn" data-view="fx" type="button">
+        <span class="tab-icon">✦</span>
+        <span class="tab-label">FX</span>
+      </button>
+      <button class="tab-btn" data-view="mix" type="button">
+        <span class="tab-icon">≡</span>
+        <span class="tab-label">MIX</span>
+      </button>
+      <button class="tab-btn" data-view="midi" type="button">
+        <span class="tab-icon">◎</span>
+        <span class="tab-label">MIDI</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

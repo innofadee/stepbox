@@ -1,0 +1,1621 @@
+import {
+  NOTE_NAMES,
+  PATTERN_NAMES,
+  SCALES,
+  SYNTH_ENGINES,
+  createDemoProject,
+  createStep,
+  midiToName
+} from './data.js';
+import {
+  DRUM_KITS,
+  SYNTH_PRESETS,
+  applyDrumKit,
+  applySynthPreset
+} from './presets.js';
+import { AudioEngine } from './audio.js';
+import { MiniDisplay } from './display.js';
+import { MidiEngine } from './midi.js';
+import { Sequencer } from './sequencer.js';
+import {
+  clearProjectStorage,
+  exportProjectJson,
+  loadProject,
+  parseProjectJson,
+  saveProject
+} from './storage.js';
+
+const state = loadProject();
+const audio = new AudioEngine();
+const midi = new MidiEngine();
+
+midi.enabled = Boolean(state.midi?.enabled);
+midi.sendClock = Boolean(state.midi?.sendClock);
+midi.outputId = state.midi?.outputId || '';
+
+let currentView = 'seq';
+let currentPage = 0;
+let selectedStepIdx = 0;
+let selectedPresetCat = 'all';
+let isRecording = false;
+let keysMode = 'keys';
+let touchMono = false;
+let touchVelEnabled = true;
+let scaleGlowEnabled = true;
+let pianoHold = false;
+const activePointers = new Map();
+let fxLatch = false;
+let saveTimer = null;
+let toastTimer = null;
+let deferredInstallPrompt = null;
+let tapTimes = [];
+
+const $ = (id) => document.getElementById(id);
+
+function showToast(msg) {
+  const el = $('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => el.classList.remove('show'), 2100);
+}
+
+function scheduleSave() {
+  const status = $('save-status');
+  if (status) status.textContent = 'EDITING';
+  window.clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(() => {
+    const ok = saveProject(state);
+    if (status) status.textContent = ok ? 'SAVED' : 'NO SAVE';
+  }, 260);
+}
+
+function getCurrentPattern() {
+  return state.patterns[state.currentPattern];
+}
+
+function getSelectedTrack() {
+  return state.tracks[state.selectedTrack] || state.tracks[0];
+}
+
+function getSelectedDrumLane(track = getSelectedTrack()) {
+  if (!track.isDrum) return null;
+  const idx = Math.max(0, Math.min(track.lanes.length - 1, track.selectedLane || 0));
+  return track.lanes[idx];
+}
+
+function syncTrackAccent() {
+  const track = getSelectedTrack();
+  document.documentElement.style.setProperty('--track-color', track.color);
+  const badgeText = track.isDrum
+    ? `T1 ${track.presetName || 'DRUMS'}`
+    : `T${track.id + 1} ${track.presetName || track.name}`;
+  if ($('seq-track-badge')) $('seq-track-badge').textContent = badgeText;
+  if ($('synth-track-badge')) $('synth-track-badge').textContent = badgeText;
+  if ($('seq-mode-title')) $('seq-mode-title').textContent = track.isDrum ? 'DRUM MATRIX' : 'SEQUENCER';
+  if ($('synth-mode-title')) $('synth-mode-title').textContent = track.isDrum ? 'KIT & LANES' : 'PRESETS & SYNTH';
+}
+
+function playDrumLane(track, laneIdx, velocity = 0.88, recordToStep = false) {
+  audio.unlock();
+  const lane = track.lanes[laneIdx];
+  if (!lane) return;
+  audio.triggerDrum(track, laneIdx, velocity);
+  if (midi.enabled && track.midiEnabled) {
+    midi.sendNote(track.midiChannel, lane.note + (lane.tune || 0), velocity, 100);
+  }
+  if (isRecording && recordToStep) {
+    const targetStep = sequencer.isPlaying && sequencer.displayStep >= 0
+      ? sequencer.displayStep
+      : selectedStepIdx;
+    getCurrentPattern().tracks[track.id][laneIdx][targetStep] = createStep(true, lane.note, velocity, 100);
+    selectedStepIdx = targetStep;
+    track.selectedLane = laneIdx;
+    scheduleSave();
+    renderSeqView();
+    renderPatternBar();
+  }
+}
+
+function playLiveNote(track, note, velocity = 0.85, recordToStep = true) {
+  if (track.isDrum) {
+    playDrumLane(track, track.selectedLane || 0, velocity, recordToStep);
+    return;
+  }
+  audio.unlock();
+  audio.trigger(track, note, velocity);
+  if (midi.enabled && track.midiEnabled) {
+    midi.sendNote(track.midiChannel, note + (track.tune || 0), velocity, 140);
+  }
+  if (isRecording && recordToStep) {
+    const targetStep = sequencer.isPlaying && sequencer.displayStep >= 0
+      ? sequencer.displayStep
+      : selectedStepIdx;
+    getCurrentPattern().tracks[track.id][targetStep] = createStep(true, note, velocity, 100);
+    selectedStepIdx = targetStep;
+    scheduleSave();
+    renderSeqView();
+    renderPatternBar();
+  }
+}
+
+const sequencer = new Sequencer(
+  audio,
+  midi,
+  () => state,
+  (stepIdx) => updatePlayingStepHighlight(stepIdx)
+);
+
+const display = new MiniDisplay(
+  $('oled-canvas'),
+  audio,
+  () => state,
+  () => sequencer
+);
+
+function updatePlayingStepHighlight(stepIdx) {
+  document.querySelectorAll('.step-pad, .drum-step-cell').forEach((el) => {
+    el.classList.toggle('playing', Number(el.dataset.step) === stepIdx);
+  });
+}
+
+// --- Pattern & Track Rail ---
+
+function renderPatternBar() {
+  const wrap = $('pattern-buttons');
+  wrap.innerHTML = '';
+  state.patterns.forEach((ptn, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ptn-btn';
+    if (idx === state.currentPattern) btn.classList.add('active');
+    const hasAny = ptn.tracks.some((tr) =>
+      Array.isArray(tr[0]) ? tr.some((lane) => lane.some((s) => s.active)) : tr.some((s) => s.active)
+    );
+    if (hasAny) btn.classList.add('has-data');
+    btn.textContent = PATTERN_NAMES[idx] || String(idx + 1);
+    btn.addEventListener('click', () => {
+      state.currentPattern = idx;
+      const maxPage = Math.max(0, Math.ceil((getCurrentPattern().length || 16) / 16) - 1);
+      if (currentPage > maxPage) currentPage = 0;
+      scheduleSave();
+      renderPatternBar();
+      renderPageButtons();
+      renderSeqView();
+    });
+    wrap.appendChild(btn);
+  });
+  $('pattern-length').value = String(getCurrentPattern().length || 16);
+}
+
+function renderTrackList() {
+  const list = $('track-list');
+  list.innerHTML = '';
+  state.tracks.forEach((track, idx) => {
+    const el = document.createElement('div');
+    el.className = 'track-pill';
+    el.style.setProperty('--tc', track.color);
+    if (idx === state.selectedTrack) el.classList.add('selected');
+    if (track.mute) el.classList.add('muted');
+    el.setAttribute('role', 'button');
+    el.setAttribute('tabindex', '0');
+
+    el.innerHTML = `
+      <div class="track-pill-top">
+        <span class="track-num">T${idx + 1}${track.isDrum ? ' KIT' : ''}</span>
+        <button type="button" class="track-mute-btn ${track.mute ? 'muted' : ''}" data-mute="${idx}" aria-label="Mute ${track.name}">M</button>
+      </div>
+      <div class="track-name">${track.name}</div>
+    `;
+
+    el.addEventListener('click', (e) => {
+      const muteBtn = e.target.closest('[data-mute]');
+      if (muteBtn) {
+        e.stopPropagation();
+        track.mute = !track.mute;
+        scheduleSave();
+        renderTrackList();
+        renderMixer();
+        return;
+      }
+      state.selectedTrack = idx;
+      scheduleSave();
+      syncTrackAccent();
+      renderTrackList();
+      renderSeqView();
+      renderSynthView();
+      syncKeysModeForTrack();
+    });
+
+    list.appendChild(el);
+  });
+  syncTrackAccent();
+}
+
+function renderPageButtons() {
+  const wrap = $('page-buttons');
+  wrap.innerHTML = '';
+  const totalSteps = getCurrentPattern().length || 16;
+  const pages = Math.max(1, Math.ceil(totalSteps / 16));
+  if (currentPage >= pages) currentPage = pages - 1;
+  if (pages === 1) return;
+
+  for (let p = 0; p < pages; p++) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `btn-chip ${p === currentPage ? 'active' : ''}`;
+    btn.textContent = `P${p + 1}`;
+    btn.addEventListener('click', () => {
+      currentPage = p;
+      selectedStepIdx = p * 16;
+      renderPageButtons();
+      renderSeqView();
+    });
+    wrap.appendChild(btn);
+  }
+}
+
+// --- SEQ VIEW (Drum Matrix vs Melodic Step Grid) ---
+
+function renderSeqView() {
+  const track = getSelectedTrack();
+  syncTrackAccent();
+  if (track.isDrum) {
+    $('drum-matrix-wrap').classList.remove('hidden');
+    $('step-grid').classList.add('hidden');
+    $('step-note-row').classList.add('hidden');
+    $('arp-bar').classList.add('hidden');
+    $('btn-gen-arp').classList.add('hidden');
+    $('edit-step-hint').textContent = 'Tap grid to toggle · Tap lane name to audition · Long-press cell to edit vel/prob/ratchet';
+    renderDrumMatrix(track);
+  } else {
+    $('drum-matrix-wrap').classList.add('hidden');
+    $('step-grid').classList.remove('hidden');
+    $('step-note-row').classList.remove('hidden');
+    $('arp-bar').classList.remove('hidden');
+    $('btn-gen-arp').classList.remove('hidden');
+    $('edit-step-hint').textContent = 'Tap pad to toggle · Tap a note below to set pitch & audition';
+    renderMelodicGrid(track);
+    renderArpBar(track);
+  }
+  renderStepEditor();
+}
+
+function renderDrumMatrix(track) {
+  const matrix = $('drum-matrix');
+  matrix.innerHTML = '';
+  const ptnDrums = getCurrentPattern().tracks[track.id];
+  const start = currentPage * 16;
+
+  // Step number ruler
+  const ruler = document.createElement('div');
+  ruler.className = 'drum-ruler-row';
+  ruler.innerHTML = '<div></div>' + Array.from({ length: 16 }, (_, i) =>
+    `<div class="drum-ruler-num ${i % 4 === 0 ? 'beat' : ''}">${start + i + 1}</div>`
+  ).join('');
+  matrix.appendChild(ruler);
+
+  track.lanes.forEach((lane, lIdx) => {
+    const row = document.createElement('div');
+    row.className = 'drum-lane-row';
+    row.style.setProperty('--lc', lane.color);
+
+    const head = document.createElement('div');
+    head.className = `drum-lane-head ${track.selectedLane === lIdx ? 'selected' : ''} ${lane.mute ? 'muted' : ''}`;
+    head.innerHTML = `
+      <span class="drum-lane-label">${lane.short}</span>
+      <button type="button" class="track-mute-btn ${lane.mute ? 'muted' : ''}" data-lmute="${lIdx}">M</button>
+    `;
+    head.addEventListener('click', (e) => {
+      if (e.target.closest('[data-lmute]')) {
+        e.stopPropagation();
+        lane.mute = !lane.mute;
+        scheduleSave();
+        renderDrumMatrix(track);
+        return;
+      }
+      track.selectedLane = lIdx;
+      playDrumLane(track, lIdx, 0.9, false);
+      renderDrumMatrix(track);
+      renderStepEditor();
+    });
+    row.appendChild(head);
+
+    const laneSteps = ptnDrums[lIdx] || [];
+    for (let i = 0; i < 16; i++) {
+      const idx = start + i;
+      const step = laneSteps[idx] || createStep(false, lane.note, 0.85, 100);
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.dataset.step = String(idx);
+      cell.className = 'drum-step-cell';
+      if (i % 4 === 0) cell.classList.add('beat-start');
+      if (step.active) {
+        cell.classList.add('active');
+        cell.style.opacity = String(0.45 + (step.velocity || 0.85) * 0.55);
+      }
+      if (track.selectedLane === lIdx && idx === selectedStepIdx) cell.classList.add('selected-edit');
+      if (sequencer.displayStep === idx) cell.classList.add('playing');
+
+      let pressTimer = null;
+      let longPressed = false;
+      cell.addEventListener('pointerdown', () => {
+        audio.unlock();
+        longPressed = false;
+        pressTimer = window.setTimeout(() => {
+          longPressed = true;
+          track.selectedLane = lIdx;
+          selectedStepIdx = idx;
+          renderDrumMatrix(track);
+          renderStepEditor();
+          showToast(`Editing ${lane.label} step ${idx + 1}`);
+        }, 320);
+      });
+      const cancel = () => { if (pressTimer) { window.clearTimeout(pressTimer); pressTimer = null; } };
+      cell.addEventListener('pointerleave', cancel);
+      cell.addEventListener('pointercancel', cancel);
+      cell.addEventListener('pointerup', () => {
+        cancel();
+        if (longPressed) return;
+        step.active = !step.active;
+        laneSteps[idx] = step;
+        track.selectedLane = lIdx;
+        selectedStepIdx = idx;
+        if (step.active && !sequencer.isPlaying) {
+          playDrumLane(track, lIdx, step.velocity || 0.85, false);
+        }
+        scheduleSave();
+        renderDrumMatrix(track);
+        renderStepEditor();
+        renderPatternBar();
+      });
+
+      row.appendChild(cell);
+    }
+
+    matrix.appendChild(row);
+  });
+}
+
+function renderMelodicGrid(track) {
+  const grid = $('step-grid');
+  grid.innerHTML = '';
+  const steps = getCurrentPattern().tracks[track.id];
+  const start = currentPage * 16;
+
+  for (let i = 0; i < 16; i++) {
+    const idx = start + i;
+    const step = steps[idx] || createStep(false, track.defaultNote, 0.85, 100);
+    const pad = document.createElement('button');
+    pad.type = 'button';
+    pad.dataset.step = String(idx);
+    pad.className = 'step-pad';
+    if (i % 4 === 0) pad.classList.add('beat-start');
+    if (step.active) pad.classList.add('active');
+    if (idx === selectedStepIdx) pad.classList.add('selected-edit');
+    if (sequencer.displayStep === idx) pad.classList.add('playing');
+
+    const probTag = step.prob < 100 ? `${step.prob}%` : '';
+    pad.innerHTML = `
+      <div class="step-top">
+        <span class="step-num">${String(idx + 1).padStart(2, '0')}</span>
+        <span class="step-led"></span>
+      </div>
+      <div class="step-note">${step.active ? midiToName(step.note) : '—'} ${probTag}</div>
+      <div class="step-vel-bar"><div class="step-vel-fill" style="width:${Math.round((step.velocity || 0.85) * 100)}%"></div></div>
+    `;
+
+    let pressTimer = null;
+    let longPressed = false;
+    pad.addEventListener('pointerdown', () => {
+      audio.unlock();
+      longPressed = false;
+      pressTimer = window.setTimeout(() => {
+        longPressed = true;
+        selectedStepIdx = idx;
+        renderMelodicGrid(track);
+        renderStepEditor();
+        showToast(`Editing step ${String(idx + 1).padStart(2, '0')}`);
+      }, 340);
+    });
+    const cancel = () => { if (pressTimer) { window.clearTimeout(pressTimer); pressTimer = null; } };
+    pad.addEventListener('pointerleave', cancel);
+    pad.addEventListener('pointercancel', cancel);
+    pad.addEventListener('pointerup', () => {
+      cancel();
+      if (longPressed) return;
+      step.active = !step.active;
+      if (step.active && !sequencer.isPlaying) {
+        audio.trigger(track, step.note, step.velocity);
+      }
+      steps[idx] = step;
+      selectedStepIdx = idx;
+      scheduleSave();
+      renderMelodicGrid(track);
+      renderStepEditor();
+      renderPatternBar();
+    });
+
+    grid.appendChild(pad);
+  }
+}
+
+function getActiveStepRef() {
+  const track = getSelectedTrack();
+  if (track.isDrum) {
+    const lIdx = track.selectedLane || 0;
+    const arr = getCurrentPattern().tracks[track.id][lIdx];
+    if (!arr[selectedStepIdx]) arr[selectedStepIdx] = createStep(false, track.lanes[lIdx].note, 0.85, 100);
+    return { arr, step: arr[selectedStepIdx], label: `${track.lanes[lIdx].label} ST ${String(selectedStepIdx + 1).padStart(2, '0')}` };
+  }
+  const arr = getCurrentPattern().tracks[track.id];
+  if (!arr[selectedStepIdx]) arr[selectedStepIdx] = createStep(false, track.defaultNote, 0.85, 100);
+  return { arr, step: arr[selectedStepIdx], label: `STEP ${String(selectedStepIdx + 1).padStart(2, '0')}` };
+}
+
+function renderStepEditor() {
+  const track = getSelectedTrack();
+  const { step, label } = getActiveStepRef();
+  $('edit-step-label').textContent = `${label} (${step.active ? 'ON' : 'OFF'})`;
+  $('step-note-val').textContent = midiToName(step.note);
+  $('step-vel').value = String(Math.round((step.velocity || 0.85) * 100));
+  $('step-vel-val').textContent = `${Math.round((step.velocity || 0.85) * 100)}%`;
+  $('step-prob').value = String(step.prob ?? 100);
+  $('step-prob-val').textContent = `${step.prob ?? 100}%`;
+
+  const ratch = Math.max(1, Math.min(4, step.ratchet || 1));
+  $('step-ratchet-val').textContent = `${ratch}x`;
+  document.querySelectorAll('#step-ratchet-btns [data-ratchet]').forEach((btn) => {
+    btn.classList.toggle('active', Number(btn.dataset.ratchet) === ratch);
+  });
+
+  if (!track.isDrum) {
+    const strip = $('step-note-strip');
+    strip.innerHTML = '';
+    const notes = getScaleNotes().slice(0, 12);
+    notes.forEach(({ note }) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `note-chip ${step.note === note ? 'active' : ''}`;
+      btn.textContent = midiToName(note);
+      btn.addEventListener('click', () => {
+        step.note = note;
+        step.active = true;
+        audio.unlock();
+        audio.trigger(track, note, step.velocity || 0.85);
+        scheduleSave();
+        renderSeqView();
+        renderPatternBar();
+      });
+      strip.appendChild(btn);
+    });
+  }
+}
+
+function renderArpBar(track) {
+  if (!track.arp) track.arp = { enabled: false, mode: 'up', octaves: 1, rate: 2 };
+  const btn = $('btn-arp-toggle');
+  btn.textContent = track.arp.enabled ? 'ARP: ON' : 'ARP: OFF';
+  btn.classList.toggle('active', Boolean(track.arp.enabled));
+  $('arp-mode').value = track.arp.mode || 'up';
+  $('arp-oct').value = String(track.arp.octaves || 1);
+  $('arp-rate').value = String(track.arp.rate || 2);
+}
+
+// --- SYNTH / PRESET BROWSER ---
+
+function renderSynthView() {
+  const track = getSelectedTrack();
+  syncTrackAccent();
+  if (track.isDrum) {
+    $('drum-synth-header').classList.remove('hidden');
+    $('melodic-synth-header').classList.add('hidden');
+    renderDrumKitBrowser(track);
+    renderParamSliders(getSelectedDrumLane(track), () => renderDrumKitBrowser(track));
+  } else {
+    $('drum-synth-header').classList.add('hidden');
+    $('melodic-synth-header').classList.remove('hidden');
+    renderSynthPresetBrowser(track);
+    renderEnginePicker(track);
+    renderParamSliders(track);
+  }
+}
+
+function renderDrumKitBrowser(track) {
+  const kitGrid = $('drum-kit-grid');
+  kitGrid.innerHTML = '';
+  DRUM_KITS.forEach((kit) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `preset-btn ${track.presetId === kit.id ? 'active' : ''}`;
+    btn.innerHTML = `<span class="preset-name">${kit.name}</span><span class="preset-meta">${kit.desc}</span>`;
+    btn.addEventListener('click', () => {
+      applyDrumKit(track, kit.id);
+      scheduleSave();
+      syncTrackAccent();
+      renderDrumKitBrowser(track);
+      renderParamSliders(getSelectedDrumLane(track));
+      playDrumLane(track, 0, 0.9, false);
+      showToast(`Kit: ${kit.name}`);
+    });
+    kitGrid.appendChild(btn);
+  });
+
+  const lanePicker = $('drum-lane-picker');
+  lanePicker.innerHTML = '';
+  track.lanes.forEach((lane, lIdx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `engine-btn ${track.selectedLane === lIdx ? 'active' : ''}`;
+    btn.style.setProperty('--track-color', lane.color);
+    btn.textContent = lane.short;
+    btn.addEventListener('click', () => {
+      track.selectedLane = lIdx;
+      playDrumLane(track, lIdx, 0.9, false);
+      renderDrumKitBrowser(track);
+      renderParamSliders(lane);
+    });
+    lanePicker.appendChild(btn);
+  });
+}
+
+function renderSynthPresetBrowser(track) {
+  const catBar = $('preset-cat-bar');
+  catBar.innerHTML = '';
+  const cats = [{ id: 'all', label: 'ALL' }, ...SYNTH_ENGINES];
+  cats.forEach((c) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `btn-chip ${selectedPresetCat === c.id ? 'active' : ''}`;
+    btn.textContent = c.label;
+    btn.addEventListener('click', () => {
+      selectedPresetCat = c.id;
+      renderSynthPresetBrowser(track);
+    });
+    catBar.appendChild(btn);
+  });
+
+  const grid = $('synth-preset-grid');
+  grid.innerHTML = '';
+  const list = selectedPresetCat === 'all'
+    ? SYNTH_PRESETS
+    : SYNTH_PRESETS.filter((p) => p.cat === selectedPresetCat);
+  list.forEach((p) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `preset-btn ${track.presetId === p.id ? 'active' : ''}`;
+    btn.innerHTML = `<span class="preset-name">${p.name}</span><span class="preset-meta">${p.engine.toUpperCase()} · ${midiToName(p.note)}</span>`;
+    btn.addEventListener('click', () => {
+      applySynthPreset(track, p.id);
+      scheduleSave();
+      syncTrackAccent();
+      renderSynthPresetBrowser(track);
+      renderEnginePicker(track);
+      renderParamSliders(track);
+      playLiveNote(track, p.note, 0.85, false);
+      showToast(`Preset: ${p.name}`);
+    });
+    grid.appendChild(btn);
+  });
+}
+
+function renderEnginePicker(track) {
+  const picker = $('engine-picker');
+  picker.innerHTML = '';
+  SYNTH_ENGINES.forEach((eng) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `engine-btn ${track.engine === eng.id ? 'active' : ''}`;
+    btn.textContent = eng.label;
+    btn.addEventListener('click', () => {
+      track.engine = eng.id;
+      scheduleSave();
+      renderEnginePicker(track);
+      playLiveNote(track, track.defaultNote, 0.85, false);
+    });
+    picker.appendChild(btn);
+  });
+}
+
+function renderParamSliders(targetObj) {
+  const defs = [
+    { key: 'tune', label: 'TUNE', min: -12, max: 12, step: 1, fmt: (v) => `${v > 0 ? '+' : ''}${v} st` },
+    { key: 'decay', label: 'DECAY', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+    { key: 'filter', label: 'FILTER / TONE', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+    { key: 'drive', label: 'DRIVE / MOD', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+    { key: 'reverb', label: 'REVERB SEND', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+    { key: 'delay', label: 'DELAY SEND', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+    { key: 'level', label: 'LEVEL', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+    { key: 'pan', label: 'PAN', min: -1, max: 1, step: 0.02, fmt: (v) => v === 0 ? 'C' : (v < 0 ? `L${Math.round(-v * 100)}` : `R${Math.round(v * 100)}`) }
+  ];
+
+  const wrap = $('synth-params');
+  wrap.innerHTML = '';
+  defs.forEach((d) => {
+    const card = document.createElement('div');
+    card.className = 'param-card';
+    const val = targetObj[d.key] ?? 0;
+    card.innerHTML = `
+      <div class="knob-row">
+        <label>${d.label} <span>${d.fmt(val)}</span></label>
+        <input type="range" min="${d.min}" max="${d.max}" step="${d.step}" value="${val}" />
+      </div>
+    `;
+    const input = card.querySelector('input');
+    const span = card.querySelector('span');
+    input.addEventListener('input', () => {
+      targetObj[d.key] = Number(input.value);
+      span.textContent = d.fmt(targetObj[d.key]);
+      scheduleSave();
+    });
+    wrap.appendChild(card);
+  });
+}
+
+// --- KEYS & DRUM PADS ---
+
+function syncKeysModeForTrack() {
+  const track = getSelectedTrack();
+  if (track.isDrum) {
+    keysMode = 'pads';
+  }
+  $('btn-mode-keys').classList.toggle('active', keysMode === 'keys');
+  $('btn-mode-pads').classList.toggle('active', keysMode === 'pads');
+  $('keyboard-wrap').classList.toggle('hidden', keysMode !== 'keys');
+  $('piano-toolbar').classList.toggle('hidden', keysMode !== 'keys');
+  $('live-pads-wrap').classList.toggle('hidden', keysMode !== 'pads');
+  $('scale-controls').classList.toggle('hidden', keysMode !== 'keys');
+  if (keysMode === 'pads') renderLivePads();
+  else renderKeyboard();
+}
+
+function getScaleNotes() {
+  const { root, type, octave } = state.scale;
+  const intervals = SCALES[type]?.intervals || SCALES.minor.intervals;
+  const base = (octave + 1) * 12 + root;
+  const notes = [];
+  for (let oct = 0; oct < 2; oct++) {
+    intervals.forEach((iv) => {
+      const n = base + oct * 12 + iv;
+      if (n <= 108) notes.push({ note: n, isRoot: iv === 0 });
+    });
+  }
+  return notes.slice(0, 14);
+}
+
+function renderScaleControls() {
+  const rootSel = $('scale-root');
+  if (!rootSel.options.length) {
+    NOTE_NAMES.forEach((name, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      opt.textContent = name;
+      rootSel.appendChild(opt);
+    });
+  }
+  rootSel.value = String(state.scale.root);
+
+  const typeSel = $('scale-type');
+  if (!typeSel.options.length) {
+    Object.entries(SCALES).forEach(([id, sc]) => {
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = sc.label;
+      typeSel.appendChild(opt);
+    });
+  }
+  typeSel.value = state.scale.type;
+  $('oct-val').textContent = `O${state.scale.octave}`;
+}
+
+function isNoteInScale(midi) {
+  const { root, type } = state.scale;
+  const intervals = SCALES[type]?.intervals || SCALES.minor.intervals;
+  const pc = ((midi - root) % 12 + 12) % 12;
+  return { inScale: intervals.includes(pc), isRoot: pc === 0 };
+}
+
+function calcTouchVelocity(el, clientY) {
+  if (!touchVelEnabled) return 0.85;
+  const rect = el.getBoundingClientRect();
+  if (!rect.height) return 0.85;
+  const ratio = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+  return Math.max(0.32, Math.min(1.0, 0.34 + ratio * 0.66));
+}
+
+function renderKeyboard() {
+  const wrap = $('keyboard-wrap');
+  wrap.innerHTML = '';
+  const board = document.createElement('div');
+  board.className = 'piano-board';
+
+  const startOctave = Math.max(1, Math.min(5, state.scale.octave));
+  const whiteSemis = [0, 2, 4, 5, 7, 9, 11];
+  const blackDefs = [
+    { semi: 1, afterWhite: 0 },
+    { semi: 3, afterWhite: 1 },
+    { semi: 6, afterWhite: 3 },
+    { semi: 8, afterWhite: 4 },
+    { semi: 10, afterWhite: 5 }
+  ];
+
+  const totalWhites = 14; // 2 full octaves
+  const keyEls = new Map();
+
+  const triggerPianoKey = (el, clientY, pointerId) => {
+    const note = Number(el.dataset.note);
+    const vel = calcTouchVelocity(el, clientY);
+    if (touchMono) {
+      keyEls.forEach((kEl) => kEl.classList.remove('pressed'));
+    }
+    el.classList.add('pressed');
+    if (pointerId !== undefined) activePointers.set(pointerId, el);
+    playLiveNote(getSelectedTrack(), note, vel, true);
+  };
+
+  const releasePianoKey = (pointerId) => {
+    const el = activePointers.get(pointerId);
+    if (!el) return;
+    activePointers.delete(pointerId);
+    if (!pianoHold) el.classList.remove('pressed');
+  };
+
+  // White keys
+  for (let oct = 0; oct < 2; oct++) {
+    whiteSemis.forEach((semi, idx) => {
+      const midiNote = (startOctave + 1 + oct) * 12 + semi;
+      const btn = document.createElement('div');
+      btn.className = 'piano-key white';
+      btn.dataset.note = String(midiNote);
+      btn.setAttribute('role', 'button');
+      if (scaleGlowEnabled) {
+        const sc = isNoteInScale(midiNote);
+        if (sc.inScale) btn.classList.add('in-scale');
+        if (sc.isRoot) btn.classList.add('root-note');
+      }
+      btn.textContent = idx === 0 ? `C${startOctave + oct}` : NOTE_NAMES[semi];
+      keyEls.set(midiNote, btn);
+      board.appendChild(btn);
+    });
+  }
+
+  // Black keys overlaid at real piano positions
+  for (let oct = 0; oct < 2; oct++) {
+    blackDefs.forEach(({ semi, afterWhite }) => {
+      const midiNote = (startOctave + 1 + oct) * 12 + semi;
+      const leftPct = ((oct * 7 + afterWhite + 1) / totalWhites) * 100;
+      const btn = document.createElement('div');
+      btn.className = 'piano-key black';
+      btn.dataset.note = String(midiNote);
+      btn.setAttribute('role', 'button');
+      btn.style.left = `${leftPct}%`;
+      if (scaleGlowEnabled) {
+        const sc = isNoteInScale(midiNote);
+        if (sc.inScale) btn.classList.add('in-scale');
+        if (sc.isRoot) btn.classList.add('root-note');
+      }
+      btn.textContent = NOTE_NAMES[semi];
+      keyEls.set(midiNote, btn);
+      board.appendChild(btn);
+    });
+  }
+
+  // Multi-touch + glissando slide handling on the board
+  board.addEventListener('pointerdown', (e) => {
+    const target = e.target.closest('.piano-key');
+    if (!target) return;
+    e.preventDefault();
+    board.setPointerCapture?.(e.pointerId);
+    triggerPianoKey(target, e.clientY, e.pointerId);
+  });
+
+  board.addEventListener('pointermove', (e) => {
+    if (!activePointers.has(e.pointerId)) return;
+    const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('.piano-key');
+    const prev = activePointers.get(e.pointerId);
+    if (hit && hit !== prev && board.contains(hit)) {
+      if (!pianoHold && prev) prev.classList.remove('pressed');
+      triggerPianoKey(hit, e.clientY, e.pointerId);
+    }
+  });
+
+  const endPtr = (e) => releasePianoKey(e.pointerId);
+  board.addEventListener('pointerup', endPtr);
+  board.addEventListener('pointercancel', endPtr);
+
+  wrap.appendChild(board);
+}
+
+function renderLivePads() {
+  const wrap = $('live-pads-wrap');
+  wrap.innerHTML = '';
+  const drumTrack = state.tracks[0];
+  drumTrack.lanes.forEach((lane, lIdx) => {
+    const pad = document.createElement('button');
+    pad.type = 'button';
+    pad.className = 'live-pad';
+    pad.style.setProperty('--tc', lane.color);
+    pad.innerHTML = `<span class="strip-label">LANE ${lIdx + 1} · ${midiToName(lane.note)}</span><span>${lane.label}</span>`;
+    pad.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      pad.classList.add('pressed');
+      drumTrack.selectedLane = lIdx;
+      playDrumLane(drumTrack, lIdx, 0.92, true);
+    });
+    const rel = () => pad.classList.remove('pressed');
+    pad.addEventListener('pointerup', rel);
+    pad.addEventListener('pointerleave', rel);
+    pad.addEventListener('pointercancel', rel);
+    wrap.appendChild(pad);
+  });
+}
+
+// --- PLAYER / PERFORMANCE FX VIEW ---
+
+const PERF_FX_DEFS = [
+  { key: 'lpf', name: 'LPF SWEEP', desc: 'Warm low-pass dip', color: '#f59e0b' },
+  { key: 'hpf', name: 'HPF CUT', desc: 'High-pass riser cut', color: '#38bdf8' },
+  { key: 'gate', name: 'GATE', desc: '16th trance chopper', color: '#2dd4bf' },
+  { key: 'stutter', name: 'STUTTER', desc: '32nd repeat glitch', color: '#fb7185' },
+  { key: 'tapestop', name: 'TAPE STOP', desc: 'Turntable brake drop', color: '#a78bfa' },
+  { key: 'vinyl', name: 'VINYL', desc: 'Crackle & tape warmth', color: '#fbbf24' },
+  { key: 'revThrow', name: 'REV THROW', desc: 'Instant hall wash', color: '#4ade80' },
+  { key: 'dlyThrow', name: 'DLY THROW', desc: 'Dub echo feedback burst', color: '#f472b6' }
+];
+
+function renderFxView() {
+  const padGrid = $('perf-fx-grid');
+  padGrid.innerHTML = '';
+  PERF_FX_DEFS.forEach((def) => {
+    const pad = document.createElement('button');
+    pad.type = 'button';
+    pad.className = `perf-fx-pad ${audio.perfFx[def.key] ? 'active' : ''}`;
+    pad.style.setProperty('--fc', def.color);
+    pad.innerHTML = `<span class="perf-fx-name">${def.name}</span><span class="perf-fx-desc">${def.desc}</span>`;
+
+    if (fxLatch) {
+      pad.addEventListener('click', () => {
+        audio.unlock();
+        const next = !audio.perfFx[def.key];
+        audio.setPerfFx(def.key, next);
+        pad.classList.toggle('active', next);
+      });
+    } else {
+      const on = (e) => {
+        e.preventDefault();
+        audio.unlock();
+        audio.setPerfFx(def.key, true);
+        pad.classList.add('active');
+      };
+      const off = () => {
+        if (!audio.perfFx[def.key]) return;
+        audio.setPerfFx(def.key, false);
+        pad.classList.remove('active');
+      };
+      pad.addEventListener('pointerdown', on);
+      pad.addEventListener('pointerup', off);
+      pad.addEventListener('pointerleave', off);
+      pad.addEventListener('pointercancel', off);
+    }
+    padGrid.appendChild(pad);
+  });
+
+  // Reverb mode pills
+  const revModes = $('reverb-mode-btns');
+  revModes.innerHTML = '';
+  ['room', 'spring', 'hall'].forEach((m) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `btn-chip ${state.fx.reverbMode === m ? 'active' : ''}`;
+    b.textContent = m.toUpperCase();
+    b.addEventListener('click', () => {
+      state.fx.reverbMode = m;
+      audio.updateFx(state.fx, state.bpm);
+      scheduleSave();
+      renderFxView();
+    });
+    revModes.appendChild(b);
+  });
+
+  renderKnobGroup($('reverb-controls'), state.fx, [
+    { key: 'reverbMix', label: 'MIX', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+    { key: 'reverbDecay', label: 'DECAY', min: 0.4, max: 4.5, step: 0.1, fmt: (v) => `${v.toFixed(1)}s` }
+  ]);
+
+  renderKnobGroup($('delay-controls'), state.fx, [
+    { key: 'delayMix', label: 'MIX', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+    { key: 'delayTime', label: 'TIME', min: 0.125, max: 1.0, step: 0.125, fmt: (v) => `${v} bt` },
+    { key: 'delayFeedback', label: 'FDBK', min: 0, max: 0.85, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+    { key: 'delayFilter', label: 'TONE', min: 500, max: 6000, step: 50, fmt: (v) => `${Math.round(v)} Hz` }
+  ]);
+
+  const modModes = $('mod-mode-btns');
+  modModes.innerHTML = '';
+  ['off', 'flanger', 'phaser'].forEach((m) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `btn-chip ${state.fx.modMode === m ? 'active' : ''}`;
+    b.textContent = m.toUpperCase();
+    b.addEventListener('click', () => {
+      state.fx.modMode = m;
+      audio.updateFx(state.fx, state.bpm);
+      scheduleSave();
+      renderFxView();
+    });
+    modModes.appendChild(b);
+  });
+
+  renderKnobGroup($('mod-controls'), state.fx, [
+    { key: 'modMix', label: 'MOD MIX', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+    { key: 'modRate', label: 'MOD RATE', min: 0.1, max: 3.0, step: 0.05, fmt: (v) => `${v.toFixed(2)} Hz` },
+    { key: 'vinylAmount', label: 'VINYL SIM', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` }
+  ]);
+}
+
+function renderKnobGroup(container, targetObj, defs) {
+  container.innerHTML = '';
+  defs.forEach((d) => {
+    const val = targetObj[d.key] ?? d.min;
+    const row = document.createElement('div');
+    row.className = 'knob-row';
+    row.innerHTML = `
+      <label>${d.label} <span>${d.fmt(val)}</span></label>
+      <input type="range" min="${d.min}" max="${d.max}" step="${d.step}" value="${val}" />
+    `;
+    const input = row.querySelector('input');
+    const span = row.querySelector('span');
+    input.addEventListener('input', () => {
+      targetObj[d.key] = Number(input.value);
+      span.textContent = d.fmt(targetObj[d.key]);
+      audio.updateFx(state.fx, state.bpm);
+      scheduleSave();
+    });
+    container.appendChild(row);
+  });
+}
+
+// --- MIXER ---
+
+function renderMixer() {
+  const wrap = $('mixer-channels');
+  wrap.innerHTML = '';
+  state.tracks.forEach((track) => {
+    const ch = document.createElement('div');
+    ch.className = 'mix-ch';
+    ch.style.setProperty('--tc', track.color);
+    ch.innerHTML = `
+      <div class="mix-ch-head">
+        <strong>T${track.id + 1} ${track.name}</strong>
+        <span class="strip-label" data-lvl-lbl="${track.id}">${Math.round(track.level * 100)}%</span>
+      </div>
+      <div class="mix-meter"><div class="mix-meter-fill" id="meter-${track.id}"></div></div>
+      <input type="range" min="0" max="1" step="0.01" value="${track.level}" aria-label="${track.name} volume" />
+      <div class="mix-btns">
+        <button type="button" class="${track.mute ? 'muted' : ''}" data-act="mute">MUTE</button>
+        <button type="button" class="${track.solo ? 'soloed' : ''}" data-act="solo">SOLO</button>
+      </div>
+    `;
+    const slider = ch.querySelector('input');
+    const lbl = ch.querySelector(`[data-lvl-lbl="${track.id}"]`);
+    slider.addEventListener('input', () => {
+      track.level = Number(slider.value);
+      lbl.textContent = `${Math.round(track.level * 100)}%`;
+      scheduleSave();
+    });
+    ch.querySelector('[data-act="mute"]').addEventListener('click', () => {
+      track.mute = !track.mute;
+      scheduleSave();
+      renderMixer();
+      renderTrackList();
+    });
+    ch.querySelector('[data-act="solo"]').addEventListener('click', () => {
+      track.solo = !track.solo;
+      scheduleSave();
+      renderMixer();
+    });
+    wrap.appendChild(ch);
+  });
+
+  renderKnobGroup($('master-controls'), state.fx, [
+    { key: 'master', label: 'MASTER VOL', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+    { key: 'vinylAmount', label: 'VINYL WARMTH', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` }
+  ]);
+}
+
+// --- MIDI ---
+
+function renderMidiChannelGrid() {
+  const wrap = $('midi-channel-grid');
+  wrap.innerHTML = '';
+  state.tracks.forEach((track) => {
+    const item = document.createElement('div');
+    item.className = 'midi-ch-item';
+    item.innerHTML = `
+      <label class="toggle-label">
+        <input type="checkbox" ${track.midiEnabled ? 'checked' : ''} />
+        <span>T${track.id + 1} ${track.short}</span>
+      </label>
+      <select class="compact-select" aria-label="${track.name} MIDI channel">
+        ${Array.from({ length: 16 }, (_, i) => `<option value="${i + 1}" ${track.midiChannel === i + 1 ? 'selected' : ''}>CH ${i + 1}</option>`).join('')}
+      </select>
+    `;
+    item.querySelector('input').addEventListener('change', (e) => {
+      track.midiEnabled = e.target.checked;
+      scheduleSave();
+    });
+    item.querySelector('select').addEventListener('change', (e) => {
+      track.midiChannel = Number(e.target.value);
+      scheduleSave();
+    });
+    wrap.appendChild(item);
+  });
+}
+
+function syncMidiUI(info) {
+  const pill = $('midi-pill');
+  const txt = $('midi-status-text');
+  const sel = $('midi-output-select');
+  $('chk-midi-enable').checked = midi.enabled;
+  $('chk-midi-clock').checked = midi.sendClock;
+
+  if (!info.supported) {
+    pill.textContent = 'NO MIDI';
+    pill.classList.remove('on');
+    txt.textContent = info.error || 'Web MIDI is not supported in this browser.';
+  } else if (info.error) {
+    pill.textContent = 'MIDI ERR';
+    pill.classList.remove('on');
+    txt.textContent = info.error;
+  } else if (info.connected) {
+    const count = info.outputs.length;
+    txt.textContent = count
+      ? `Connected. ${count} output device${count > 1 ? 's' : ''} found.`
+      : 'Web MIDI active, no output devices detected yet. Plug in FM-1 via USB.';
+    pill.textContent = midi.enabled && count ? 'MIDI ON' : 'MIDI RDY';
+    pill.classList.toggle('on', midi.enabled && count > 0);
+  } else {
+    pill.textContent = 'MIDI OFF';
+    pill.classList.remove('on');
+  }
+
+  sel.innerHTML = '';
+  if (!info.outputs.length) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = 'No MIDI output';
+    sel.appendChild(opt);
+  } else {
+    info.outputs.forEach((o) => {
+      const opt = document.createElement('option');
+      opt.value = o.id;
+      opt.textContent = o.name;
+      if (o.id === info.outputId) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  }
+}
+
+function switchView(view) {
+  currentView = view;
+  document.querySelectorAll('.view').forEach((el) => el.classList.toggle('active', el.id === `view-${view}`));
+  document.querySelectorAll('.tab-btn').forEach((btn) => btn.classList.toggle('active', btn.dataset.view === view));
+  if (view === 'seq') renderSeqView();
+  if (view === 'synth') renderSynthView();
+  if (view === 'keys') { renderScaleControls(); syncKeysModeForTrack(); }
+  if (view === 'fx') renderFxView();
+  if (view === 'mix') renderMixer();
+}
+
+function renderAll() {
+  $('bpm-val').textContent = String(state.bpm);
+  $('swing-slider').value = String(state.swing || 0);
+  $('swing-val').textContent = `${state.swing || 0}%`;
+  $('hum-slider').value = String(state.humanize ?? 18);
+  $('hum-val').textContent = `${state.humanize ?? 18}%`;
+  renderPatternBar();
+  renderTrackList();
+  renderPageButtons();
+  renderSeqView();
+  renderSynthView();
+  renderScaleControls();
+  syncKeysModeForTrack();
+  renderFxView();
+  renderMixer();
+  renderMidiChannelGrid();
+  audio.updateFx(state.fx, state.bpm);
+}
+
+// --- Event Wiring ---
+
+function bindEvents() {
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => switchView(btn.dataset.view));
+  });
+
+  $('btn-play').addEventListener('click', () => {
+    const playing = sequencer.toggle();
+    $('btn-play').classList.toggle('playing', playing);
+    $('btn-play').querySelector('.icon-play').textContent = playing ? '■' : '▶';
+    $('btn-play').querySelector('.label').textContent = playing ? 'STOP' : 'PLAY';
+  });
+
+  $('btn-rec').addEventListener('click', () => {
+    isRecording = !isRecording;
+    $('btn-rec').classList.toggle('recording', isRecording);
+    showToast(isRecording ? 'REC armed — play keys/pads to overdub' : 'REC off');
+  });
+
+  const setBpm = (val) => {
+    state.bpm = Math.max(40, Math.min(240, Math.round(val)));
+    $('bpm-val').textContent = String(state.bpm);
+    audio.updateFx(state.fx, state.bpm);
+    scheduleSave();
+  };
+  $('btn-bpm-dec').addEventListener('click', () => setBpm(state.bpm - 1));
+  $('btn-bpm-inc').addEventListener('click', () => setBpm(state.bpm + 1));
+  $('btn-tap').addEventListener('click', () => {
+    const now = performance.now();
+    if (tapTimes.length && now - tapTimes[tapTimes.length - 1] > 2000) tapTimes = [];
+    tapTimes.push(now);
+    if (tapTimes.length > 4) tapTimes.shift();
+    if (tapTimes.length >= 2) {
+      let sum = 0;
+      for (let i = 1; i < tapTimes.length; i++) sum += tapTimes[i] - tapTimes[i - 1];
+      setBpm(60000 / (sum / (tapTimes.length - 1)));
+    }
+  });
+
+  $('swing-slider').addEventListener('input', (e) => {
+    state.swing = Number(e.target.value);
+    $('swing-val').textContent = `${state.swing}%`;
+    scheduleSave();
+  });
+
+  $('hum-slider').addEventListener('input', (e) => {
+    state.humanize = Number(e.target.value);
+    $('hum-val').textContent = `${state.humanize}%`;
+    scheduleSave();
+  });
+
+  $('pattern-length').addEventListener('change', (e) => {
+    getCurrentPattern().length = Number(e.target.value);
+    currentPage = 0;
+    scheduleSave();
+    renderPageButtons();
+    renderSeqView();
+  });
+
+  // Sequencer quick actions
+  $('btn-seq-clear').addEventListener('click', () => {
+    const track = getSelectedTrack();
+    if (track.isDrum) {
+      const lIdx = track.selectedLane || 0;
+      getCurrentPattern().tracks[track.id][lIdx].forEach((s) => { s.active = false; });
+      showToast(`Cleared ${track.lanes[lIdx].label}`);
+    } else {
+      getCurrentPattern().tracks[track.id].forEach((s) => { s.active = false; });
+      showToast(`Cleared ${track.name}`);
+    }
+    scheduleSave();
+    renderSeqView();
+    renderPatternBar();
+  });
+
+  $('btn-seq-fill').addEventListener('click', () => {
+    const track = getSelectedTrack();
+    const start = currentPage * 16;
+    if (track.isDrum) {
+      const lIdx = track.selectedLane || 0;
+      const lane = track.lanes[lIdx];
+      const steps = getCurrentPattern().tracks[track.id][lIdx];
+      const density = lane.key === 'ch' ? 2 : 4;
+      for (let i = 0; i < 16; i++) {
+        steps[start + i].active = (i % density === 0);
+        steps[start + i].note = lane.note;
+        steps[start + i].velocity = i % 4 === 0 ? 0.9 : 0.62;
+      }
+    } else {
+      const steps = getCurrentPattern().tracks[track.id];
+      for (let i = 0; i < 16; i++) {
+        steps[start + i].active = (i % 4 === 0);
+        steps[start + i].note = track.defaultNote;
+        steps[start + i].velocity = i === 0 ? 0.9 : 0.72;
+      }
+    }
+    scheduleSave();
+    renderSeqView();
+    renderPatternBar();
+  });
+
+  $('btn-seq-rand').addEventListener('click', () => {
+    const track = getSelectedTrack();
+    const start = currentPage * 16;
+    if (track.isDrum) {
+      const lIdx = track.selectedLane || 0;
+      const lane = track.lanes[lIdx];
+      const steps = getCurrentPattern().tracks[track.id][lIdx];
+      const chance = lane.key === 'ch' ? 0.58 : lane.key === 'kick' ? 0.3 : 0.25;
+      for (let i = 0; i < 16; i++) {
+        steps[start + i].active = Math.random() < chance;
+        steps[start + i].velocity = 0.52 + Math.random() * 0.44;
+        steps[start + i].prob = Math.random() < 0.2 ? 75 : 100;
+      }
+      showToast(`Randomized ${lane.label}`);
+    } else {
+      const steps = getCurrentPattern().tracks[track.id];
+      const { root, type, octave } = state.scale;
+      const intervals = SCALES[type]?.intervals || SCALES.minor.intervals;
+      for (let i = 0; i < 16; i++) {
+        const s = steps[start + i];
+        s.active = Math.random() < 0.34;
+        s.velocity = 0.52 + Math.random() * 0.44;
+        s.prob = Math.random() < 0.25 ? 75 : 100;
+        const iv = intervals[Math.floor(Math.random() * intervals.length)];
+        s.note = (octave + 1) * 12 + root + iv;
+      }
+      showToast(`Randomized ${track.name}`);
+    }
+    scheduleSave();
+    renderSeqView();
+    renderPatternBar();
+  });
+
+  // Step Editor
+  $('btn-step-edit-toggle').addEventListener('click', () => {
+    const { step } = getActiveStepRef();
+    step.active = !step.active;
+    scheduleSave();
+    renderSeqView();
+    renderPatternBar();
+  });
+
+  // OLED display mode switch
+  $('oled-bezel').addEventListener('click', () => {
+    const m = display.cycleMode();
+    showToast(`Display: ${m}`);
+  });
+
+  // One-tap Note Octave +/- & Ratchet & Arp controls
+  $('btn-step-oct-down').addEventListener('click', () => {
+    const track = getSelectedTrack();
+    if (track.isDrum) return;
+    const { step } = getActiveStepRef();
+    step.note = Math.max(24, step.note - 12);
+    step.active = true;
+    audio.unlock();
+    audio.trigger(track, step.note, step.velocity || 0.85);
+    scheduleSave();
+    renderSeqView();
+  });
+
+  $('btn-step-oct-up').addEventListener('click', () => {
+    const track = getSelectedTrack();
+    if (track.isDrum) return;
+    const { step } = getActiveStepRef();
+    step.note = Math.min(96, step.note + 12);
+    step.active = true;
+    audio.unlock();
+    audio.trigger(track, step.note, step.velocity || 0.85);
+    scheduleSave();
+    renderSeqView();
+  });
+
+  document.querySelectorAll('#step-ratchet-btns [data-ratchet]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const { step } = getActiveStepRef();
+      step.ratchet = Number(btn.dataset.ratchet);
+      scheduleSave();
+      renderStepEditor();
+      showToast(`Ratchet: ${step.ratchet}x`);
+    });
+  });
+
+  $('btn-arp-toggle').addEventListener('click', () => {
+    const track = getSelectedTrack();
+    if (track.isDrum) return;
+    if (!track.arp) track.arp = { enabled: false, mode: 'up', octaves: 1, rate: 2 };
+    track.arp.enabled = !track.arp.enabled;
+    scheduleSave();
+    renderArpBar(track);
+    showToast(track.arp.enabled ? 'Arpeggiator ON' : 'Arpeggiator OFF');
+  });
+  $('arp-mode').addEventListener('change', (e) => {
+    const track = getSelectedTrack();
+    if (!track.arp) return;
+    track.arp.mode = e.target.value;
+    scheduleSave();
+  });
+  $('arp-oct').addEventListener('change', (e) => {
+    const track = getSelectedTrack();
+    if (!track.arp) return;
+    track.arp.octaves = Number(e.target.value);
+    scheduleSave();
+  });
+  $('arp-rate').addEventListener('change', (e) => {
+    const track = getSelectedTrack();
+    if (!track.arp) return;
+    track.arp.rate = Number(e.target.value);
+    scheduleSave();
+  });
+
+  $('btn-gen-arp').addEventListener('click', () => {
+    const track = getSelectedTrack();
+    if (track.isDrum) return;
+    if (!track.arp) track.arp = { enabled: false, mode: 'up', octaves: 1, rate: 2 };
+    const { root, type, octave } = state.scale;
+    const intervals = SCALES[type]?.intervals || SCALES.minor.intervals;
+    const baseOct = track.engine === 'bass' ? Math.max(2, octave - 1) : octave;
+    const degs = [0, 2, 4, 6];
+    let pool = [];
+    for (let o = 0; o < (track.arp.octaves === 2 ? 2 : 1); o++) {
+      degs.forEach((d) => {
+        const iv = intervals[d % intervals.length] + Math.floor(d / intervals.length) * 12;
+        pool.push((baseOct + 1 + o) * 12 + root + iv);
+      });
+    }
+    if (track.arp.mode === 'down') pool = [...pool].reverse();
+    else if (track.arp.mode === 'updown' && pool.length > 2) pool = [...pool, ...pool.slice(1, -1).reverse()];
+    else if (track.arp.mode === 'random') pool = [...pool].sort(() => Math.random() - 0.5);
+
+    const start = currentPage * 16;
+    const steps = getCurrentPattern().tracks[track.id];
+    for (let i = 0; i < 16; i++) {
+      const note = pool[i % pool.length];
+      steps[start + i] = createStep(true, note, i % 4 === 0 ? 0.88 : 0.66, 100, 1);
+    }
+    scheduleSave();
+    renderSeqView();
+    renderPatternBar();
+    showToast(`Generated ${track.arp.mode.toUpperCase()} arp`);
+  });
+
+  $('step-vel').addEventListener('input', (e) => {
+    const { step } = getActiveStepRef();
+    step.velocity = Number(e.target.value) / 100;
+    $('step-vel-val').textContent = `${Math.round(step.velocity * 100)}%`;
+    scheduleSave();
+    renderSeqView();
+  });
+
+  $('step-prob').addEventListener('input', (e) => {
+    const { step } = getActiveStepRef();
+    step.prob = Number(e.target.value);
+    $('step-prob-val').textContent = `${step.prob}%`;
+    scheduleSave();
+    renderSeqView();
+  });
+
+  // Synth audition
+  $('btn-audition').addEventListener('click', () => {
+    const track = getSelectedTrack();
+    if (track.isDrum) playDrumLane(track, track.selectedLane || 0, 0.92, false);
+    else playLiveNote(track, track.defaultNote, 0.9, false);
+  });
+
+  // Keys / Pads switch & touch piano toolbar
+  $('btn-mode-keys').addEventListener('click', () => {
+    keysMode = 'keys';
+    syncKeysModeForTrack();
+  });
+  $('btn-mode-pads').addEventListener('click', () => {
+    keysMode = 'pads';
+    syncKeysModeForTrack();
+  });
+  $('btn-touch-mono').addEventListener('click', () => {
+    touchMono = !touchMono;
+    $('btn-touch-mono').textContent = touchMono ? 'MONO' : 'POLY';
+    $('btn-touch-mono').classList.toggle('active', touchMono);
+    showToast(touchMono ? 'Mono touch mode' : 'Poly chord mode');
+  });
+  $('btn-touch-vel').addEventListener('click', () => {
+    touchVelEnabled = !touchVelEnabled;
+    $('btn-touch-vel').classList.toggle('active', touchVelEnabled);
+    showToast(touchVelEnabled ? 'Touch Y velocity ON' : 'Fixed velocity ON');
+  });
+  $('btn-scale-glow').addEventListener('click', () => {
+    scaleGlowEnabled = !scaleGlowEnabled;
+    $('btn-scale-glow').classList.toggle('active', scaleGlowEnabled);
+    renderKeyboard();
+  });
+  $('btn-piano-hold').addEventListener('click', () => {
+    pianoHold = !pianoHold;
+    $('btn-piano-hold').classList.toggle('active', pianoHold);
+    if (!pianoHold) {
+      document.querySelectorAll('.piano-key.pressed').forEach((el) => el.classList.remove('pressed'));
+    }
+  });
+
+  $('scale-root').addEventListener('change', (e) => {
+    state.scale.root = Number(e.target.value);
+    scheduleSave();
+    renderKeyboard();
+  });
+  $('scale-type').addEventListener('change', (e) => {
+    state.scale.type = e.target.value;
+    scheduleSave();
+    renderKeyboard();
+  });
+  $('btn-oct-down').addEventListener('click', () => {
+    state.scale.octave = Math.max(1, state.scale.octave - 1);
+    $('oct-val').textContent = `O${state.scale.octave}`;
+    scheduleSave();
+    renderKeyboard();
+  });
+  $('btn-oct-up').addEventListener('click', () => {
+    state.scale.octave = Math.min(6, state.scale.octave + 1);
+    $('oct-val').textContent = `O${state.scale.octave}`;
+    scheduleSave();
+    renderKeyboard();
+  });
+
+  // FX Latch & Panic
+  $('btn-fx-latch').addEventListener('click', () => {
+    fxLatch = !fxLatch;
+    $('btn-fx-latch').textContent = fxLatch ? 'LATCH: ON' : 'LATCH: OFF';
+    $('btn-fx-latch').classList.toggle('active', fxLatch);
+    renderFxView();
+  });
+  $('btn-fx-panic').addEventListener('click', () => {
+    PERF_FX_DEFS.forEach((d) => audio.setPerfFx(d.key, false));
+    renderFxView();
+    showToast('All live FX cleared');
+  });
+
+  // Mixer
+  $('btn-unmute-all').addEventListener('click', () => {
+    state.tracks.forEach((t) => {
+      t.mute = false;
+      t.solo = false;
+      if (t.isDrum) t.lanes.forEach((l) => { l.mute = false; });
+    });
+    scheduleSave();
+    renderMixer();
+    renderTrackList();
+  });
+
+  // MIDI
+  midi.onChange = syncMidiUI;
+  syncMidiUI({
+    supported: midi.supported,
+    connected: false,
+    outputs: [],
+    outputId: midi.outputId,
+    enabled: midi.enabled,
+    sendClock: midi.sendClock,
+    error: ''
+  });
+  $('midi-pill').addEventListener('click', () => switchView('midi'));
+  $('btn-midi-connect').addEventListener('click', async () => {
+    const ok = await midi.connect();
+    showToast(ok ? 'Web MIDI connected' : 'Web MIDI unavailable');
+  });
+  $('chk-midi-enable').addEventListener('change', (e) => {
+    midi.enabled = e.target.checked;
+    state.midi.enabled = midi.enabled;
+    scheduleSave();
+    midi._emit();
+  });
+  $('chk-midi-clock').addEventListener('change', (e) => {
+    midi.sendClock = e.target.checked;
+    state.midi.sendClock = midi.sendClock;
+    scheduleSave();
+    midi._emit();
+  });
+  $('midi-output-select').addEventListener('change', (e) => {
+    midi.outputId = e.target.value;
+    state.midi.outputId = midi.outputId;
+    scheduleSave();
+  });
+
+  // Storage
+  $('btn-export-json').addEventListener('click', () => {
+    const blob = new Blob([exportProjectJson(state)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `stepbox-project-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Project exported');
+  });
+
+  $('input-import-json').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const next = parseProjectJson(await file.text());
+      Object.assign(state, next);
+      saveProject(state);
+      renderAll();
+      showToast('Project imported');
+    } catch (err) {
+      showToast(err.message || 'Import failed');
+    }
+    e.target.value = '';
+  });
+
+  $('btn-load-demo').addEventListener('click', () => {
+    sequencer.stop();
+    $('btn-play').classList.remove('playing');
+    $('btn-play').querySelector('.icon-play').textContent = '▶';
+    $('btn-play').querySelector('.label').textContent = 'PLAY';
+    Object.assign(state, createDemoProject());
+    currentPage = 0;
+    selectedStepIdx = 0;
+    saveProject(state);
+    renderAll();
+    showToast('Demo project loaded');
+  });
+
+  $('btn-reset-all').addEventListener('click', () => {
+    if (!window.confirm('Reset all patterns and settings back to the default demo project?')) return;
+    clearProjectStorage();
+    sequencer.stop();
+    Object.assign(state, createDemoProject());
+    currentPage = 0;
+    selectedStepIdx = 0;
+    saveProject(state);
+    renderAll();
+    showToast('Project reset');
+  });
+
+  // Desktop piano keyboard shortcuts (real piano mapping)
+  const pianoKeyMap = {
+    a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 10, j: 11,
+    k: 12, o: 13, l: 14, p: 15, ';': 16
+  };
+  const padKeys = ['a', 's', 'd', 'f', 'g', 'h'];
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      $('btn-play').click();
+      return;
+    }
+    const k = e.key.toLowerCase();
+    const track = getSelectedTrack();
+    if (track.isDrum || keysMode === 'pads') {
+      const idx = padKeys.indexOf(k);
+      if (idx !== -1) playDrumLane(state.tracks[0], idx, 0.9, true);
+    } else if (Object.prototype.hasOwnProperty.call(pianoKeyMap, k)) {
+      const base = (Math.max(1, Math.min(5, state.scale.octave)) + 1) * 12;
+      playLiveNote(track, base + pianoKeyMap[k], 0.85, true);
+    }
+  });
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    $('install-hint').classList.remove('hidden');
+  });
+  $('btn-install-pwa').addEventListener('click', async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    $('install-hint').classList.add('hidden');
+  });
+}
+
+function meterLoop() {
+  audio.decayMeters();
+  display.draw();
+  if (currentView === 'mix') {
+    for (let i = 0; i < 6; i++) {
+      const el = $(`meter-${i}`);
+      if (el) el.style.width = `${Math.round(audio.trackLevels[i] * 100)}%`;
+    }
+  }
+  window.requestAnimationFrame(meterLoop);
+}
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+renderAll();
+bindEvents();
+meterLoop();

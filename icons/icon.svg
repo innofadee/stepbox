@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="108" fill="#0e1014"/>
+  <rect x="44" y="44" width="424" height="424" rx="76" fill="#171b22" stroke="#2a303c" stroke-width="8"/>
+  <!-- 4x3 tactile step pads -->
+  <g transform="translate(88,108)">
+    <!-- Row 1 (Amber) -->
+    <rect x="0" y="0" width="72" height="72" rx="16" fill="#f59e0b"/>
+    <rect x="88" y="0" width="72" height="72" rx="16" fill="#252b36"/>
+    <rect x="176" y="0" width="72" height="72" rx="16" fill="#f59e0b" opacity="0.85"/>
+    <rect x="264" y="0" width="72" height="72" rx="16" fill="#252b36"/>
+    <!-- Row 2 (Teal) -->
+    <rect x="0" y="96" width="72" height="72" rx="16" fill="#252b36"/>
+    <rect x="88" y="96" width="72" height="72" rx="16" fill="#2dd4bf"/>
+    <rect x="176" y="96" width="72" height="72" rx="16" fill="#252b36"/>
+    <rect x="264" y="96" width="72" height="72" rx="16" fill="#2dd4bf"/>
+    <!-- Row 3 (Coral / Sky) -->
+    <rect x="0" y="192" width="72" height="72" rx="16" fill="#fb7185"/>
+    <rect x="88" y="192" width="72" height="72" rx="16" fill="#252b36"/>
+    <rect x="176" y="192" width="72" height="72" rx="16" fill="#38bdf8"/>
+    <rect x="264" y="192" width="72" height="72" rx="16" fill="#a78bfa"/>
+  </g>
+  <!-- Bottom LED indicator bar -->
+  <rect x="166" y="408" width="180" height="14" rx="7" fill="#2a303c"/>
+  <rect x="166" y="408" width="90" height="14" rx="7" fill="#f59e0b"/>
+</svg>
