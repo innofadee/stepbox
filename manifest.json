@@ -1,7 +1,7 @@
 {
-  "name": "StepBox — Groovebox inspired by Skiff / FM-1",
+  "name": "StepBox — Groovebox by innofadee",
   "short_name": "StepBox",
-  "description": "A zero-build 6-track PWA groovebox inspired by Skiff firmware on the M-VAVE FM-1, with Web Audio synths, 64-step sequencer, FX, and optional Web MIDI output.",
+  "description": "A zero-build 6-track PWA groovebox by innofadee, with Web Audio synths, Sampler, 64-step sequencer, FX, and optional Web MIDI output.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

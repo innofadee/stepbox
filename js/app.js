@@ -1983,7 +1983,7 @@ function syncMidiUI(info) {
     const count = info.outputs.length;
     txt.textContent = count
       ? `Connected. ${count} output device${count > 1 ? 's' : ''} found.`
-      : 'Web MIDI active, no output devices detected yet. Plug in FM-1 via USB.';
+      : 'Web MIDI active, no output devices detected yet. Plug in a MIDI device via USB.';
     pill.textContent = midi.enabled && count ? 'MIDI ON' : 'MIDI RDY';
     pill.classList.toggle('on', midi.enabled && count > 0);
   } else {

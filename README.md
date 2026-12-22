@@ -1,6 +1,6 @@
 # StepBox
 
-A zero-build web app / PWA groovebox inspired by Skiff in FM1.
+A zero-build web app / PWA groovebox by innofadee.
 
 ## Local Development
 
