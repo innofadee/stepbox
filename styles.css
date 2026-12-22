@@ -782,6 +782,7 @@ input[type="range"] {
   border-radius: 99px;
   background: var(--panel-3);
   outline: none;
+  touch-action: none;
 }
 
 input[type="range"]::-webkit-slider-thumb {
@@ -2489,5 +2490,350 @@ input[type="range"]::-moz-range-thumb {
   .view-hint {
     font-size: 0.66rem;
     line-height: 1.25;
+  }
+}
+
+/* ============================================
+   DOCKED SEQ, RIBBON MENU, MINI PIANO,
+   SYNTH DROPDOWNS & DUAL KEYBOARDS
+   ============================================ */
+
+/* Deck Shift coupled inside Skiff Deck */
+.skiff-knobs-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+}
+
+.skiff-knobs-wrap .skiff-knobs {
+  flex: 1;
+  margin: 0;
+}
+
+.btn-deck-shift {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 4px 9px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+/* Docked Sequencer View */
+.views.seq-docked {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 6px;
+}
+
+#view-seq.active {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.seq-header {
+  flex-shrink: 0;
+}
+
+.seq-docked-area {
+  flex-shrink: 0;
+  touch-action: none;
+}
+
+.seq-docked-area .step-grid {
+  touch-action: none;
+  gap: 6px;
+}
+
+.seq-docked-area .step-pad {
+  touch-action: none;
+  min-height: 58px;
+}
+
+.seq-docked-area .drum-matrix-wrap {
+  padding: 8px;
+  touch-action: pan-x;
+}
+
+.seq-docked-area .drum-step-cell {
+  touch-action: none;
+}
+
+/* Ribbon Tabbed Menu (MS Word style) */
+.seq-ribbon {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.seq-ribbon.collapsed {
+  flex: 0 0 auto;
+}
+
+.seq-ribbon.collapsed .ribbon-body {
+  display: none;
+}
+
+.ribbon-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px 0;
+  background: #12151c;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
+.ribbon-step-tag {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: var(--track-color);
+  padding: 0 6px 4px 2px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ribbon-tab {
+  position: relative;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  padding: 6px 9px;
+  border-radius: 7px 7px 0 0;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ribbon-tab.active {
+  background: var(--panel);
+  color: var(--text);
+  border-color: var(--border);
+  box-shadow: inset 0 2px 0 var(--track-color);
+}
+
+.ribbon-collapse-btn {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.85rem;
+  padding: 4px 8px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ribbon-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 9px 10px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ribbon-pane {
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ribbon-pane.active {
+  display: flex;
+}
+
+.act-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Mini Piano inside SEQ NOTE ribbon tab (1 octave + top C = 8 whites) */
+.seq-mini-piano {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 92px;
+  background: #0a0c10;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 3px;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.seq-mini-piano .piano-key {
+  padding-bottom: 5px;
+  font-size: 0.58rem;
+  touch-action: none;
+}
+
+.seq-mini-piano .piano-key.white.in-scale::after {
+  bottom: 18px;
+  width: 5px;
+  height: 5px;
+}
+
+.seq-mini-piano .piano-key.white.root-note::after {
+  width: 7px;
+  height: 7px;
+}
+
+.seq-mini-piano .piano-key.black {
+  top: 3px;
+  width: 8.2%;
+  height: 58%;
+  font-size: 0.48rem;
+}
+
+.seq-mini-piano .piano-key.black.in-scale::after {
+  bottom: 14px;
+  width: 4px;
+  height: 4px;
+}
+
+.seq-mini-piano .piano-key.selected-note.white {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--track-color) 48%, #ffffff), var(--track-color));
+  color: #111317;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25);
+}
+
+.seq-mini-piano .piano-key.selected-note.black {
+  background: linear-gradient(180deg, var(--track-color), color-mix(in srgb, var(--track-color) 72%, #111317));
+  color: #111317;
+  border-color: var(--track-color);
+}
+
+/* Synth Compact Dropdown Bar */
+.synth-select-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 9px 10px;
+}
+
+.synth-select-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 96px;
+  flex: 1;
+}
+
+.synth-select-grow {
+  flex: 2;
+  min-width: 148px;
+}
+
+/* Dual Stacked Keyboards (8 white keys + 5 black keys per row) */
+.dual-keys-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.key-row-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.key-row-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+}
+
+.key-oct-arrows {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.oct-arrow {
+  min-width: 30px;
+  min-height: 26px;
+  padding: 0;
+  font-size: 0.72rem;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.oct-readout {
+  min-width: 28px;
+  text-align: center;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.dual-piano-board {
+  min-width: 0 !important;
+  width: 100%;
+  height: clamp(112px, 22dvh, 168px);
+  touch-action: manipulation;
+}
+
+.dual-piano-board.gliss-active,
+.dual-piano-board.gliss-active .piano-key {
+  touch-action: none;
+}
+
+.dual-piano-board .piano-key.black {
+  width: 8.2%;
+}
+
+@media (max-width: 719px) {
+  .skiff-knobs-wrap {
+    gap: 5px;
+  }
+  .btn-deck-shift {
+    min-height: 30px;
+    padding: 3px 6px;
+    font-size: 0.56rem;
+  }
+  .seq-docked-area .step-pad {
+    min-height: 50px;
+    padding: 5px;
+  }
+  .seq-mini-piano {
+    height: 80px;
+  }
+}
+
+@media (max-height: 520px) {
+  .seq-docked-area .step-pad {
+    min-height: 40px;
+    padding: 4px;
+  }
+  .seq-mini-piano {
+    height: 68px;
+  }
+  .dual-piano-board {
+    height: clamp(86px, 24dvh, 128px);
   }
 }
