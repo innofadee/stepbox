@@ -143,6 +143,7 @@
               <button id="seq-track-badge" class="track-badge track-badge-btn" type="button" title="Tap to switch sound preset or drum kit">T1 DRUMS ▾</button>
             </div>
             <div class="seq-actions">
+              <button id="btn-drum-view-toggle" class="btn-chip hidden" type="button" title="Switch between 16-pad single-lane view and 6-lane matrix">PADS</button>
               <select id="pattern-length" class="compact-select" aria-label="Pattern length">
                 <option value="16">16 ST</option>
                 <option value="32">32 ST</option>
@@ -154,12 +155,15 @@
           </div>
 
           <div class="seq-docked-area">
-            <!-- Drum Multi-Lane Matrix (shown when T1 DRUMS selected) -->
+            <!-- Drum Lane Chips (shown in compact Drum Pad mode) -->
+            <div id="drum-pad-lanes" class="drum-pad-lanes hidden" aria-label="Drum lane selector"></div>
+
+            <!-- Drum Multi-Lane Matrix (shown when T1 DRUMS in MATRIX mode) -->
             <div id="drum-matrix-wrap" class="drum-matrix-wrap hidden">
               <div id="drum-matrix" class="drum-matrix" role="grid" aria-label="6-lane drum step sequencer"></div>
             </div>
 
-            <!-- Melodic 16-Step Grid (shown when T2-T6 selected) -->
+            <!-- Melodic / Single-Lane Drum 16-Step Grid -->
             <div id="step-grid" class="step-grid" role="grid" aria-label="16-step sequencer grid"></div>
           </div>
 
@@ -320,7 +324,7 @@
           <div class="panel-header">
             <div class="panel-title-group">
               <h2 id="synth-mode-title" class="panel-title">KIT &amp; PRESETS</h2>
-              <span id="synth-track-badge" class="track-badge">T1 DRUMS</span>
+              <button id="synth-track-badge" class="track-badge track-badge-btn" type="button" title="Tap to preview and switch sound">T1 DRUMS ▾</button>
             </div>
             <div class="mode-switch">
               <button id="btn-export-patch" class="btn-chip" type="button" title="Export current track patch as JSON">EXP</button>
@@ -408,7 +412,7 @@
           <div class="panel-header">
             <div class="panel-title-group">
               <h2 id="keys-title" class="panel-title">DUAL KEYS</h2>
-              <span id="keys-track-badge" class="track-badge">T2 BASS</span>
+              <button id="keys-track-badge" class="track-badge track-badge-btn" type="button" title="Tap to preview and switch sound">T2 BASS ▾</button>
             </div>
             <div id="scale-controls" class="scale-controls">
               <select id="scale-root" class="compact-select" aria-label="Root note"></select>
@@ -491,13 +495,21 @@
 
           <div class="card fx-xy-card">
             <div class="card-head-row">
-              <h3 class="sub-title" style="margin:0;">XY TOUCH PAD</h3>
+              <div class="mode-switch">
+                <h3 class="sub-title" style="margin:0;">FX XY</h3>
+                <select id="fx-xy-target" class="compact-select compact-mini" aria-label="XY pad target FX">
+                  <option value="revdly">REV / DLY</option>
+                  <option value="delay">DLY TONE / FDBK</option>
+                  <option value="reverb">REV MIX / DCY</option>
+                  <option value="mod">MOD MIX / RATE</option>
+                </select>
+              </div>
               <span id="fx-xy-readout" class="strip-label">REV 28% · DLY 24%</span>
             </div>
-            <div id="fx-xy-pad" class="fx-xy-pad" role="application" aria-label="XY Touch Pad for Reverb and Delay">
+            <div id="fx-xy-pad" class="fx-xy-pad" role="application" aria-label="XY Touch Pad for FX">
               <div id="fx-xy-dot" class="fx-xy-dot"></div>
-              <span class="fx-xy-lbl fx-xy-lbl-x">REVERB →</span>
-              <span class="fx-xy-lbl fx-xy-lbl-y">↑ DELAY</span>
+              <span id="fx-xy-lbl-x" class="fx-xy-lbl fx-xy-lbl-x">REVERB →</span>
+              <span id="fx-xy-lbl-y" class="fx-xy-lbl fx-xy-lbl-y">↑ DELAY</span>
             </div>
           </div>
 

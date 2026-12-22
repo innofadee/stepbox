@@ -3287,3 +3287,40 @@ input[type="range"]::-moz-range-thumb {
   left: 8px;
   top: 6px;
 }
+
+/* Compact 6-lane chips for T1 Drum 16-Pad mode (no horizontal scroll!) */
+.drum-pad-lanes {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.drum-lane-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 3px 2px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  border-top: 2.5px solid var(--lc, var(--accent));
+  background: var(--panel-2);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.64rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.drum-lane-chip.selected {
+  color: var(--text);
+  border-color: var(--lc, var(--accent));
+  background: color-mix(in srgb, var(--lc, var(--accent)) 22%, var(--panel-2));
+}
+
+.drum-lane-chip.muted {
+  opacity: 0.4;
+  text-decoration: line-through;
+}

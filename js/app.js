@@ -58,6 +58,8 @@ let scaleGlowEnabled = true;
 let pianoHold = false;
 let liveArpEnabled = false;
 let keysChordId = 'single';
+let drumViewMode = window.innerWidth < 720 ? 'pads' : 'matrix';
+let fxXyTarget = 'revdly';
 const liveArpHeld = new Set();
 let liveArpTimer = null;
 let liveArpStep = 0;
@@ -220,8 +222,8 @@ function syncTrackAccent() {
     ? `T1 ${track.presetName || 'DRUMS'}`
     : `T${track.id + 1} ${track.presetName || track.name}`;
   if ($('seq-track-badge')) $('seq-track-badge').textContent = `${badgeText} ▾`;
-  if ($('synth-track-badge')) $('synth-track-badge').textContent = badgeText;
-  if ($('keys-track-badge')) $('keys-track-badge').textContent = badgeText;
+  if ($('synth-track-badge')) $('synth-track-badge').textContent = `${badgeText} ▾`;
+  if ($('keys-track-badge')) $('keys-track-badge').textContent = `${badgeText} ▾`;
   if ($('seq-mode-title')) $('seq-mode-title').textContent = track.isDrum ? 'DRUM MATRIX' : 'SEQUENCER';
   if ($('synth-mode-title')) $('synth-mode-title').textContent = track.isDrum ? 'KIT & LANES' : 'PRESETS & SYNTH';
 }
@@ -332,11 +334,23 @@ function applyTheme() {
   const keys = Object.keys(SKIFF_THEMES);
   const themeId = keys.includes(state.theme) ? state.theme : 'eva01';
   state.theme = themeId;
+  const theme = SKIFF_THEMES[themeId];
   document.documentElement.dataset.theme = themeId;
+  if (Array.isArray(theme.trackColors)) {
+    state.tracks.forEach((tr, idx) => {
+      const c = theme.trackColors[idx % theme.trackColors.length];
+      tr.color = c;
+      if (tr.isDrum && Array.isArray(tr.lanes)) {
+        tr.lanes.forEach((ln, lIdx) => {
+          ln.color = theme.trackColors[lIdx % theme.trackColors.length];
+        });
+      }
+    });
+  }
   const btn = $('btn-theme');
-  if (btn) btn.textContent = SKIFF_THEMES[themeId].label;
+  if (btn) btn.textContent = theme.label;
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', SKIFF_THEMES[themeId].screenBg);
+  if (metaTheme) metaTheme.setAttribute('content', theme.screenBg);
 }
 
 function getTargetSoundParams(track = getSelectedTrack()) {
@@ -705,17 +719,140 @@ function renderPageButtons() {
 
 // --- SEQ VIEW (Drum Matrix vs Melodic Step Grid) ---
 
+function renderDrumPadGrid(track) {
+  const laneBar = $('drum-pad-lanes');
+  const grid = $('step-grid');
+  if (!laneBar || !grid) return;
+  laneBar.innerHTML = '';
+  const lIdx = Math.max(0, Math.min(track.lanes.length - 1, track.selectedLane || 0));
+  track.lanes.forEach((lane, idx) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = `drum-lane-chip ${idx === lIdx ? 'selected' : ''} ${lane.mute ? 'muted' : ''}`;
+    chip.style.setProperty('--lc', lane.color);
+    chip.textContent = lane.short;
+    chip.addEventListener('click', () => {
+      track.selectedLane = idx;
+      haptic(8);
+      playDrumLane(track, idx, 0.9, false);
+      renderDrumPadGrid(track);
+      renderStepEditor();
+    });
+    laneBar.appendChild(chip);
+  });
+
+  grid.innerHTML = '';
+  const lane = track.lanes[lIdx];
+  const steps = getCurrentPattern().tracks[track.id][lIdx] || [];
+  const start = currentPage * 16;
+  grid.style.setProperty('--track-color', lane.color);
+
+  for (let i = 0; i < 16; i++) {
+    const idx = start + i;
+    const step = steps[idx] || createStep(false, lane.note, 0.85, 100);
+    const pad = document.createElement('button');
+    pad.type = 'button';
+    pad.dataset.step = String(idx);
+    pad.className = 'step-pad';
+    if (i % 4 === 0) pad.classList.add('beat-start');
+    if (step.active) pad.classList.add('active');
+    if (idx === selectedStepIdx) pad.classList.add('selected-edit');
+    if (hasStepLocks(step)) pad.classList.add('has-lock');
+    if (sequencer.displayStep === idx) pad.classList.add('playing');
+    const probTag = step.prob < 100 ? `${step.prob}%` : '';
+    pad.innerHTML = `
+      <div class="step-top">
+        <span class="step-num">${String(idx + 1).padStart(2, '0')}</span>
+        <span class="step-led"></span>
+      </div>
+      <div class="step-note">${step.active ? lane.short : '—'} ${probTag}</div>
+      <div class="step-vel-bar"><div class="step-vel-fill" style="width:${Math.round((step.velocity || 0.85) * 100)}%"></div></div>
+    `;
+
+    let pressTimer = null;
+    let longPressed = false;
+    let startY = 0;
+    let startVel = step.velocity || 0.85;
+    pad.addEventListener('pointerdown', (e) => {
+      audio.unlock();
+      longPressed = false;
+      startY = e.clientY;
+      startVel = step.velocity || 0.85;
+      pressTimer = window.setTimeout(() => {
+        longPressed = true;
+        haptic(12);
+        pad.classList.add('vel-dragging');
+        pad.setPointerCapture?.(e.pointerId);
+        selectedStepIdx = idx;
+        renderStepEditor();
+        showToast(`↑/↓ VEL: ${Math.round(startVel * 100)}%`);
+      }, 240);
+    });
+    pad.addEventListener('pointermove', (e) => {
+      if (!longPressed) return;
+      e.preventDefault();
+      const dy = startY - e.clientY;
+      step.velocity = Number(Math.max(0.1, Math.min(1.0, startVel + dy / 140)).toFixed(2));
+      const fill = pad.querySelector('.step-vel-fill');
+      if (fill) fill.style.width = `${Math.round(step.velocity * 100)}%`;
+      if ($('step-vel')) $('step-vel').value = String(Math.round(step.velocity * 100));
+      if ($('step-vel-val')) $('step-vel-val').textContent = `${Math.round(step.velocity * 100)}%`;
+    });
+    const cancel = () => { if (pressTimer) { window.clearTimeout(pressTimer); pressTimer = null; } };
+    pad.addEventListener('pointerleave', () => { if (!longPressed) cancel(); });
+    pad.addEventListener('pointercancel', () => { cancel(); pad.classList.remove('vel-dragging'); });
+    pad.addEventListener('pointerup', (e) => {
+      cancel();
+      if (longPressed) {
+        pad.classList.remove('vel-dragging');
+        if (pad.hasPointerCapture?.(e.pointerId)) pad.releasePointerCapture(e.pointerId);
+        steps[idx] = step;
+        rememberStepInput(track, step);
+        scheduleSave();
+        renderDrumPadGrid(track);
+        renderStepEditor();
+        return;
+      }
+      const turningOn = !step.active;
+      step.active = turningOn;
+      steps[idx] = step;
+      selectedStepIdx = idx;
+      if (turningOn) {
+        applyLastStepInput(track, step);
+        if (!sequencer.isPlaying) playDrumLane(track, lIdx, step.velocity || 0.85, false);
+      }
+      scheduleSave();
+      renderDrumPadGrid(track);
+      renderStepEditor();
+      renderPatternBar();
+    });
+    grid.appendChild(pad);
+  }
+}
+
 function renderSeqView() {
   const track = getSelectedTrack();
   syncTrackAccent();
+  const modeBtn = $('btn-drum-view-toggle');
+  if (modeBtn) {
+    modeBtn.classList.toggle('hidden', !track.isDrum);
+    modeBtn.textContent = drumViewMode === 'pads' ? 'MATRIX' : 'PADS';
+  }
   if (track.isDrum) {
-    $('drum-matrix-wrap').classList.remove('hidden');
-    $('step-grid').classList.add('hidden');
-    $('edit-step-hint').textContent = 'Tap cell to toggle · Long-press ↑/↓ VEL · Tap lane name to audition';
-    renderDrumMatrix(track);
+    const usePads = drumViewMode === 'pads';
+    if ($('drum-pad-lanes')) $('drum-pad-lanes').classList.toggle('hidden', !usePads);
+    $('drum-matrix-wrap').classList.toggle('hidden', usePads);
+    $('step-grid').classList.toggle('hidden', !usePads);
+    $('edit-step-hint').textContent = usePads
+      ? 'Tap lane chip above · Tap pad to toggle · Long-press ↑/↓ VEL'
+      : 'Tap cell to toggle · Long-press ↑/↓ VEL · Tap lane name to audition';
+    if (usePads) renderDrumPadGrid(track);
+    else renderDrumMatrix(track);
   } else {
+    if ($('drum-pad-lanes')) $('drum-pad-lanes').classList.add('hidden');
     $('drum-matrix-wrap').classList.add('hidden');
     $('step-grid').classList.remove('hidden');
+    $('step-grid').style.removeProperty('--track-color');
     $('edit-step-hint').textContent = 'Tap pad to toggle · Long-press ↑/↓ VEL · → LEN';
     renderMelodicGrid(track);
     renderArpBar(track);
@@ -1466,6 +1603,30 @@ function syncKeysArpBar() {
 }
 
 function getKeysChordNotes(rootNote) {
+  if (keysChordId === 'scale-triad' || keysChordId === 'scale-7th') {
+    const { root, type } = state.scale;
+    const ivs = SCALES[type]?.intervals || SCALES.minor.intervals;
+    const pitchClass = ((rootNote - root) % 12 + 12) % 12;
+    let degIdx = ivs.indexOf(pitchClass);
+    if (degIdx === -1) {
+      // Snap to nearest lower scale degree
+      let best = 0;
+      let bestDist = 99;
+      ivs.forEach((iv, i) => {
+        const d = (pitchClass - iv + 12) % 12;
+        if (d < bestDist) { bestDist = d; best = i; }
+      });
+      degIdx = best;
+    }
+    const baseOct = Math.floor((rootNote - ivs[degIdx] - root) / 12);
+    const degrees = keysChordId === 'scale-7th' ? [0, 2, 4, 6] : [0, 2, 4];
+    return degrees.map((off) => {
+      const idx = degIdx + off;
+      const octWrap = Math.floor(idx / ivs.length);
+      const semi = ivs[idx % ivs.length];
+      return Math.max(24, Math.min(108, (baseOct + octWrap) * 12 + root + semi));
+    });
+  }
   const voicing = CHORD_VOICINGS.find((v) => v.id === keysChordId);
   const intervals = voicing?.intervals || [0];
   return intervals.map((iv) => Math.max(24, Math.min(108, rootNote + iv)));
@@ -1602,10 +1763,21 @@ function renderScaleControls() {
   const chordSel = $('keys-chord-select');
   if (chordSel) {
     if (!chordSel.options.length) {
-      CHORD_VOICINGS.forEach((v) => {
+      const autoOpts = [
+        { id: 'single', label: 'CHORD: OFF' },
+        { id: 'scale-triad', label: 'AUTO: TRIAD' },
+        { id: 'scale-7th', label: 'AUTO: 7TH' }
+      ];
+      autoOpts.forEach((o) => {
+        const opt = document.createElement('option');
+        opt.value = o.id;
+        opt.textContent = o.label;
+        chordSel.appendChild(opt);
+      });
+      CHORD_VOICINGS.filter((v) => v.id !== 'single').forEach((v) => {
         const opt = document.createElement('option');
         opt.value = v.id;
-        opt.textContent = v.id === 'single' ? 'CHORD: OFF' : `CHORD: ${v.label}`;
+        opt.textContent = `FIX: ${v.label}`;
         chordSel.appendChild(opt);
       });
     }
@@ -2125,6 +2297,11 @@ function bindEvents() {
     state.theme = keys[nextIdx];
     applyTheme();
     scheduleSave();
+    renderTrackList();
+    renderSeqView();
+    renderSynthView();
+    renderMixer();
+    renderSkiffKnobs();
     showToast(`Theme: ${SKIFF_THEMES[state.theme].label}`);
   });
 
@@ -2650,10 +2827,20 @@ function bindEvents() {
     });
   });
 
-  // Quick Sound Picker Modal from SEQ badge
-  if ($('seq-track-badge')) {
-    $('seq-track-badge').addEventListener('click', () => openPresetPickerModal());
+  // Drum 16-Pad / 6-Lane Matrix view toggle
+  if ($('btn-drum-view-toggle')) {
+    $('btn-drum-view-toggle').addEventListener('click', () => {
+      drumViewMode = drumViewMode === 'pads' ? 'matrix' : 'pads';
+      renderSeqView();
+      showToast(drumViewMode === 'pads' ? 'Drum 16-Pad mode (no scroll)' : 'Drum 6-Lane Matrix');
+    });
   }
+
+  // Unified 2-tap Quick Sound Picker Modal from SEQ / SOUND / KEYS badges
+  ['seq-track-badge', 'synth-track-badge', 'keys-track-badge'].forEach((id) => {
+    const el = $(id);
+    if (el) el.addEventListener('click', () => openPresetPickerModal());
+  });
   if ($('btn-preset-picker-close')) {
     $('btn-preset-picker-close').addEventListener('click', () => $('preset-picker-modal')?.classList.add('hidden'));
   }
@@ -2928,31 +3115,71 @@ function bindEvents() {
     });
   }
 
-  // FX XY Touch Pad (X = Reverb Mix, Y = Delay Mix)
+  // FX XY Touch Pad (switchable target parameter pairs)
   const xyPad = $('fx-xy-pad');
   const xyDot = $('fx-xy-dot');
   const xyReadout = $('fx-xy-readout');
-  const syncXyVisual = () => {
-    const rx = Math.max(0, Math.min(1, state.fx.reverbMix ?? 0.28));
-    const dy = Math.max(0, Math.min(1, state.fx.delayMix ?? 0.24));
-    if (xyDot) {
-      xyDot.style.left = `${Math.round(rx * 100)}%`;
-      xyDot.style.top = `${Math.round((1 - dy) * 100)}%`;
-    }
-    if (xyReadout) {
-      xyReadout.textContent = `REV ${Math.round(rx * 100)}% · DLY ${Math.round(dy * 100)}%`;
+  const xySel = $('fx-xy-target');
+  const xyLblX = $('fx-xy-lbl-x');
+  const xyLblY = $('fx-xy-lbl-y');
+  const xyDefs = {
+    revdly: {
+      lx: 'REVERB →', ly: '↑ DELAY',
+      get: () => [state.fx.reverbMix ?? 0.28, state.fx.delayMix ?? 0.24],
+      set: (x, y) => { state.fx.reverbMix = x; state.fx.delayMix = y; },
+      fmt: (x, y) => `REV ${Math.round(x * 100)}% · DLY ${Math.round(y * 100)}%`,
+      reset: () => { state.fx.reverbMix = 0.28; state.fx.delayMix = 0.24; }
+    },
+    delay: {
+      lx: 'TONE →', ly: '↑ FDBK',
+      get: () => [((state.fx.delayFilter ?? 2400) - 500) / 5500, (state.fx.delayFeedback ?? 0.44) / 0.85],
+      set: (x, y) => { state.fx.delayFilter = Math.round(500 + x * 5500); state.fx.delayFeedback = Number((y * 0.85).toFixed(2)); },
+      fmt: (x, y) => `TONE ${Math.round(500 + x * 5500)}Hz · FB ${Math.round(y * 85)}%`,
+      reset: () => { state.fx.delayFilter = 2400; state.fx.delayFeedback = 0.44; }
+    },
+    reverb: {
+      lx: 'REV MIX →', ly: '↑ DECAY',
+      get: () => [state.fx.reverbMix ?? 0.28, ((state.fx.reverbDecay ?? 2.3) - 0.4) / 4.1],
+      set: (x, y) => { state.fx.reverbMix = x; state.fx.reverbDecay = Number((0.4 + y * 4.1).toFixed(2)); },
+      fmt: (x, y) => `MIX ${Math.round(x * 100)}% · DCY ${(0.4 + y * 4.1).toFixed(1)}s`,
+      reset: () => { state.fx.reverbMix = 0.28; state.fx.reverbDecay = 2.3; }
+    },
+    mod: {
+      lx: 'MOD MIX →', ly: '↑ RATE',
+      get: () => [state.fx.modMix ?? 0.38, ((state.fx.modRate ?? 0.45) - 0.1) / 2.9],
+      set: (x, y) => { state.fx.modMix = x; state.fx.modRate = Number((0.1 + y * 2.9).toFixed(2)); },
+      fmt: (x, y) => `MIX ${Math.round(x * 100)}% · ${(0.1 + y * 2.9).toFixed(2)}Hz`,
+      reset: () => { state.fx.modMix = 0.38; state.fx.modRate = 0.45; }
     }
   };
+  const syncXyVisual = () => {
+    const def = xyDefs[fxXyTarget] || xyDefs.revdly;
+    const [rx, ry] = def.get().map((v) => Math.max(0, Math.min(1, v)));
+    if (xyLblX) xyLblX.textContent = def.lx;
+    if (xyLblY) xyLblY.textContent = def.ly;
+    if (xyDot) {
+      xyDot.style.left = `${Math.round(rx * 100)}%`;
+      xyDot.style.top = `${Math.round((1 - ry) * 100)}%`;
+    }
+    if (xyReadout) xyReadout.textContent = def.fmt(rx, ry);
+  };
+  if (xySel) {
+    xySel.value = fxXyTarget;
+    xySel.addEventListener('change', (e) => {
+      fxXyTarget = e.target.value;
+      syncXyVisual();
+    });
+  }
   syncXyVisual();
   if (xyPad) {
     let xyDragging = false;
     const applyXy = (e) => {
       const rect = xyPad.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-      const y = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height));
-      state.fx.reverbMix = Number(x.toFixed(2));
-      state.fx.delayMix = Number(y.toFixed(2));
+      const x = Number(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)).toFixed(2));
+      const y = Number(Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height)).toFixed(2));
+      const def = xyDefs[fxXyTarget] || xyDefs.revdly;
+      def.set(x, y);
       audio.updateFx(state.fx, state.bpm);
       syncXyVisual();
       scheduleSave();
@@ -2977,8 +3204,8 @@ function bindEvents() {
     xyPad.addEventListener('pointerup', endXy);
     xyPad.addEventListener('pointercancel', endXy);
     xyPad.addEventListener('dblclick', () => {
-      state.fx.reverbMix = 0.28;
-      state.fx.delayMix = 0.24;
+      const def = xyDefs[fxXyTarget] || xyDefs.revdly;
+      def.reset();
       audio.updateFx(state.fx, state.bpm);
       syncXyVisual();
       renderFxView();
