@@ -356,6 +356,39 @@
             </div>
           </div>
 
+          <div id="sampler-panel" class="sampler-panel hidden" aria-label="Sampler controls">
+            <div class="sampler-head">
+              <div class="sampler-meta">
+                <span class="strip-label">SAMPLE</span>
+                <span id="sample-status" class="sample-status">No sample loaded</span>
+              </div>
+              <div class="mode-switch">
+                <label class="btn-chip file-label">
+                  IMPORT
+                  <input id="input-import-sample" type="file" accept="audio/*" hidden />
+                </label>
+                <button id="btn-sample-rec" class="btn-chip btn-rec-mic" type="button">● REC</button>
+                <button id="btn-sample-clr" class="btn-chip btn-danger-soft" type="button">CLR</button>
+              </div>
+            </div>
+            <canvas id="sample-waveform" class="sample-waveform"></canvas>
+            <div class="sampler-controls">
+              <label id="sample-root-wrap" class="synth-select-field">
+                <span class="strip-label">ROOT</span>
+                <select id="sample-root" class="compact-select full" aria-label="Sample root note"></select>
+              </label>
+              <div class="knob-row">
+                <label for="sample-start">START <span id="sample-start-val">0%</span></label>
+                <input id="sample-start" type="range" min="0" max="95" value="0" />
+              </div>
+              <div class="knob-row">
+                <label for="sample-end">END <span id="sample-end-val">100%</span></label>
+                <input id="sample-end" type="range" min="5" max="100" value="100" />
+              </div>
+              <button id="btn-sample-loop" class="btn-chip" type="button">LOOP: OFF</button>
+            </div>
+          </div>
+
           <div class="synth-grid" id="synth-params"></div>
         </section>
 

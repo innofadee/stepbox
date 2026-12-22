@@ -96,7 +96,8 @@ export const SYNTH_ENGINES = [
   { id: 'pad', label: 'PAD' },
   { id: 'lead', label: 'LEAD' },
   { id: 'pluck', label: 'PLUCK' },
-  { id: 'lofi', label: 'LOFI' }
+  { id: 'lofi', label: 'LOFI' },
+  { id: 'sampler', label: 'SAMPLER' }
 ];
 
 export const SYNTH_PRESETS = [

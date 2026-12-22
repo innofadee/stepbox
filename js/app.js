@@ -29,6 +29,13 @@ import {
   parseProjectJson,
   saveProject
 } from './storage.js';
+import {
+  deleteSampleRecord,
+  drawWaveformPreview,
+  getSampleKeyForTrack,
+  loadAllSampleRecords,
+  saveSampleRecord
+} from './samples.js';
 
 const state = loadProject();
 const audio = new AudioEngine();
@@ -70,6 +77,11 @@ let saveTimer = null;
 let toastTimer = null;
 let deferredInstallPrompt = null;
 let tapTimes = [];
+let micRecorder = null;
+let micStream = null;
+let micChunks = [];
+let micRecTarget = null;
+let samplesHydrated = false;
 
 const $ = (id) => document.getElementById(id);
 
@@ -1190,6 +1202,90 @@ function renderArpBar(track) {
 
 // --- SYNTH / PRESET BROWSER ---
 
+function syncSamplerPanel() {
+  const panel = $('sampler-panel');
+  if (!panel) return;
+  const track = getSelectedTrack();
+  const show = Boolean(track.isDrum || track.engine === 'sampler');
+  panel.classList.toggle('hidden', !show);
+  if (!show) return;
+
+  const targetObj = getTargetSoundParams(track);
+  const key = getSampleKeyForTrack(track);
+  const buf = audio.getSampleBuffer(key);
+  const meta = audio.getSampleMeta(key);
+  const statusEl = $('sample-status');
+  if (statusEl) {
+    if (buf) {
+      const nm = meta?.name || targetObj.sampleName || 'Loaded';
+      statusEl.textContent = `${nm} (${buf.duration.toFixed(2)}s)`;
+    } else {
+      statusEl.textContent = track.isDrum ? 'Using built-in synth' : 'No sample loaded';
+    }
+  }
+
+  const rootWrap = $('sample-root-wrap');
+  if (rootWrap) rootWrap.classList.toggle('hidden', Boolean(track.isDrum));
+  const rootSel = $('sample-root');
+  if (rootSel && !track.isDrum) {
+    if (!rootSel.options.length) {
+      for (let m = 36; m <= 84; m++) {
+        const opt = document.createElement('option');
+        opt.value = String(m);
+        opt.textContent = midiToName(m);
+        rootSel.appendChild(opt);
+      }
+    }
+    rootSel.value = String(track.sampleRoot ?? 60);
+  }
+
+  const sVal = Math.round((typeof targetObj.sampleStart === 'number' ? targetObj.sampleStart : 0) * 100);
+  const eVal = Math.round((typeof targetObj.sampleEnd === 'number' ? targetObj.sampleEnd : 1) * 100);
+  if ($('sample-start')) $('sample-start').value = String(sVal);
+  if ($('sample-start-val')) $('sample-start-val').textContent = `${sVal}%`;
+  if ($('sample-end')) $('sample-end').value = String(eVal);
+  if ($('sample-end-val')) $('sample-end-val').textContent = `${eVal}%`;
+
+  const loopBtn = $('btn-sample-loop');
+  if (loopBtn) {
+    loopBtn.classList.toggle('hidden', Boolean(track.isDrum));
+    const on = Boolean(targetObj.sampleLoop);
+    loopBtn.textContent = on ? 'LOOP: ON' : 'LOOP: OFF';
+    loopBtn.classList.toggle('active', on);
+  }
+
+  const recBtn = $('btn-sample-rec');
+  if (recBtn) {
+    const isRecThis = Boolean(micRecorder && micRecorder.state === 'recording' && micRecTarget === key);
+    recBtn.classList.toggle('recording', isRecThis);
+    recBtn.textContent = isRecThis ? '■ STOP' : '● REC';
+  }
+
+  drawWaveformPreview(
+    $('sample-waveform'),
+    buf,
+    sVal / 100,
+    eVal / 100,
+    track.isDrum ? (targetObj.color || track.color) : track.color
+  );
+}
+
+async function hydrateSamplesFromDb() {
+  if (samplesHydrated) return;
+  samplesHydrated = true;
+  try {
+    const records = await loadAllSampleRecords();
+    for (const rec of records) {
+      if (!rec?.id || !rec?.data) continue;
+      try {
+        const buf = await audio.decodeAudio(rec.data);
+        audio.setSampleBuffer(rec.id, buf, { name: rec.name || 'Sample', duration: buf.duration });
+      } catch (_) {}
+    }
+    if (currentView === 'synth') syncSamplerPanel();
+  } catch (_) {}
+}
+
 function renderSynthView() {
   const track = getSelectedTrack();
   syncTrackAccent();
@@ -1205,6 +1301,7 @@ function renderSynthView() {
     renderEnginePicker(track);
     renderParamSliders(track);
   }
+  syncSamplerPanel();
 }
 
 function renderDrumKitBrowser(track) {
@@ -1233,6 +1330,7 @@ function renderDrumKitBrowser(track) {
       playDrumLane(track, lIdx, 0.9, false);
       renderDrumKitBrowser(track);
       renderParamSliders(lane);
+      syncSamplerPanel();
     });
     lanePicker.appendChild(btn);
   });
@@ -2321,8 +2419,150 @@ function bindEvents() {
       const track = getSelectedTrack();
       if (track.isDrum) return;
       track.engine = e.target.value;
+      if (track.engine === 'sampler' && typeof track.sampleRoot !== 'number') {
+        track.sampleRoot = 60;
+      }
       scheduleSave();
-      playLiveNote(track, track.defaultNote, 0.85, false);
+      syncSamplerPanel();
+      if (track.engine !== 'sampler' || audio.getSampleBuffer(getSampleKeyForTrack(track))) {
+        playLiveNote(track, track.defaultNote, 0.85, false);
+      } else {
+        showToast('Import an audio file or tap ● REC');
+      }
+    });
+  }
+
+  // Sampler controls (Import / Mic Record / Trim / Loop / Root / Clear)
+  const storeDecodedSample = async (key, name, arrayBuffer, mimeType) => {
+    audio.unlock();
+    const buf = await audio.decodeAudio(arrayBuffer);
+    audio.setSampleBuffer(key, buf, { name, duration: buf.duration });
+    await saveSampleRecord(key, name, arrayBuffer, mimeType);
+    const track = getSelectedTrack();
+    const targetObj = getTargetSoundParams(track);
+    targetObj.sampleName = name;
+    if (typeof targetObj.sampleStart !== 'number') targetObj.sampleStart = 0;
+    if (typeof targetObj.sampleEnd !== 'number') targetObj.sampleEnd = 1;
+    scheduleSave();
+    syncSamplerPanel();
+    if (track.isDrum) playDrumLane(track, track.selectedLane || 0, 0.92, false);
+    else playLiveNote(track, track.sampleRoot ?? 60, 0.9, false);
+    showToast(`Sample ready: ${name} (${buf.duration.toFixed(2)}s)`);
+  };
+
+  if ($('input-import-sample')) {
+    $('input-import-sample').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const key = getSampleKeyForTrack(getSelectedTrack());
+        const ab = await file.arrayBuffer();
+        await storeDecodedSample(key, file.name.replace(/\.[^.]+$/, ''), ab, file.type || 'audio/wav');
+      } catch (err) {
+        showToast(err?.message || 'Failed to decode audio file');
+      }
+      e.target.value = '';
+    });
+  }
+
+  if ($('btn-sample-rec')) {
+    $('btn-sample-rec').addEventListener('click', async () => {
+      if (micRecorder && micRecorder.state === 'recording') {
+        micRecorder.stop();
+        return;
+      }
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+        showToast('Mic recording not supported in this browser');
+        return;
+      }
+      try {
+        audio.unlock();
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        micChunks = [];
+        micRecTarget = getSampleKeyForTrack(getSelectedTrack());
+        micRecorder = new MediaRecorder(micStream);
+        micRecorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) micChunks.push(ev.data);
+        };
+        micRecorder.onstop = async () => {
+          const targetKey = micRecTarget;
+          const mime = micRecorder?.mimeType || 'audio/webm';
+          const blob = new Blob(micChunks, { type: mime });
+          if (micStream) {
+            micStream.getTracks().forEach((t) => t.stop());
+            micStream = null;
+          }
+          micRecorder = null;
+          micRecTarget = null;
+          syncSamplerPanel();
+          try {
+            const ab = await blob.arrayBuffer();
+            const label = `Mic ${new Date().toTimeString().slice(0, 8)}`;
+            await storeDecodedSample(targetKey, label, ab, mime);
+          } catch (_) {
+            showToast('Could not decode recorded audio');
+          }
+        };
+        micRecorder.start();
+        syncSamplerPanel();
+        showToast('Recording mic... tap ■ STOP to finish');
+      } catch (_) {
+        showToast('Microphone permission denied');
+      }
+    });
+  }
+
+  if ($('btn-sample-clr')) {
+    $('btn-sample-clr').addEventListener('click', async () => {
+      const track = getSelectedTrack();
+      const targetObj = getTargetSoundParams(track);
+      const key = getSampleKeyForTrack(track);
+      audio.setSampleBuffer(key, null);
+      delete targetObj.sampleName;
+      try { await deleteSampleRecord(key); } catch (_) {}
+      scheduleSave();
+      syncSamplerPanel();
+      showToast(track.isDrum ? 'Reverted lane to synth drum' : 'Sample cleared');
+    });
+  }
+
+  if ($('sample-root')) {
+    $('sample-root').addEventListener('change', (e) => {
+      const track = getSelectedTrack();
+      if (track.isDrum) return;
+      track.sampleRoot = Number(e.target.value);
+      scheduleSave();
+      playLiveNote(track, track.sampleRoot, 0.9, false);
+    });
+  }
+
+  if ($('sample-start')) {
+    $('sample-start').addEventListener('input', (e) => {
+      const targetObj = getTargetSoundParams(getSelectedTrack());
+      const next = Math.min(Number(e.target.value) / 100, (targetObj.sampleEnd ?? 1) - 0.05);
+      targetObj.sampleStart = Math.max(0, Number(next.toFixed(2)));
+      scheduleSave();
+      syncSamplerPanel();
+    });
+  }
+
+  if ($('sample-end')) {
+    $('sample-end').addEventListener('input', (e) => {
+      const targetObj = getTargetSoundParams(getSelectedTrack());
+      const next = Math.max(Number(e.target.value) / 100, (targetObj.sampleStart ?? 0) + 0.05);
+      targetObj.sampleEnd = Math.min(1, Number(next.toFixed(2)));
+      scheduleSave();
+      syncSamplerPanel();
+    });
+  }
+
+  if ($('btn-sample-loop')) {
+    $('btn-sample-loop').addEventListener('click', () => {
+      const track = getSelectedTrack();
+      if (track.isDrum) return;
+      track.sampleLoop = !track.sampleLoop;
+      scheduleSave();
+      syncSamplerPanel();
     });
   }
 
@@ -2856,4 +3096,5 @@ if ('serviceWorker' in navigator) {
 
 renderAll();
 bindEvents();
+hydrateSamplesFromDb();
 meterLoop();

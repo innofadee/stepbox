@@ -22,6 +22,8 @@ export class AudioEngine {
     this.masterGain = null;
     this.compressor = null;
     this.lastEvent = { note: '', trackId: 0, label: 'READY', time: 0 };
+    this.sampleBuffers = new Map();
+    this.sampleMeta = new Map();
 
     // Send FX
     this.reverbNode = null;
@@ -565,6 +567,78 @@ export class AudioEngine {
     this.lastEvent = { trackId, label, time: performance.now() };
   }
 
+  setSampleBuffer(key, audioBuffer, meta = null) {
+    if (!key) return;
+    if (audioBuffer) {
+      this.sampleBuffers.set(key, audioBuffer);
+      if (meta) this.sampleMeta.set(key, meta);
+    } else {
+      this.sampleBuffers.delete(key);
+      this.sampleMeta.delete(key);
+    }
+  }
+
+  getSampleBuffer(key) {
+    return this.sampleBuffers.get(key) || null;
+  }
+
+  getSampleMeta(key) {
+    return this.sampleMeta.get(key) || null;
+  }
+
+  async decodeAudio(arrayBuffer) {
+    if (!this.ctx) this.init();
+    if (!this.ctx) throw new Error('AudioContext unavailable');
+    const copy = arrayBuffer.slice(0);
+    return await this.ctx.decodeAudioData(copy);
+  }
+
+  _playSample(key, tid, p, rootNote, note, vel, t, gateSec = null, parentGain = 1.0) {
+    const buf = this.sampleBuffers.get(key);
+    if (!buf) return false;
+    const dur = buf.duration || 0.1;
+    const sNorm = Math.max(0, Math.min(0.95, typeof p.sampleStart === 'number' ? p.sampleStart : 0));
+    const eNorm = Math.max(sNorm + 0.05, Math.min(1, typeof p.sampleEnd === 'number' ? p.sampleEnd : 1));
+    const offset = sNorm * dur;
+    const playLen = Math.max(0.03, (eNorm - sNorm) * dur);
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const semis = (note + (p.tune || 0)) - rootNote;
+    src.playbackRate.setValueAtTime(Math.max(0.125, Math.min(8, Math.pow(2, semis / 12))), t);
+
+    const loopOn = Boolean(p.sampleLoop);
+    if (loopOn) {
+      src.loop = true;
+      src.loopStart = offset;
+      src.loopEnd = Math.min(dur, offset + playLen);
+    }
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(320 + (p.filter ?? 0.85) * 14000, t);
+    filter.Q.value = 0.7 + (p.drive || 0) * 4.5;
+
+    const env = this.ctx.createGain();
+    const rate = src.playbackRate.value;
+    const naturalSec = playLen / rate;
+    const baseDecay = gateSec
+      ? (loopOn ? Math.max(0.12, gateSec * 1.05) : Math.min(naturalSec, Math.max(0.08, gateSec * 1.25)))
+      : (loopOn ? 0.25 + (p.decay ?? 0.5) * 1.2 : Math.min(naturalSec, 0.15 + (p.decay ?? 0.8) * naturalSec));
+    const total = this._applyAdsrOneShot(env, p, 0.92, 0.005, Math.max(0.05, baseDecay), t);
+
+    src.connect(filter);
+    filter.connect(env);
+    this._connectOutput(env, tid, p, vel, t, parentGain);
+    if (loopOn) {
+      src.start(t, offset);
+      src.stop(t + total + 0.05);
+    } else {
+      src.start(t, offset, playLen);
+    }
+    return true;
+  }
+
   triggerDrum(track, laneIdx, velocity = 0.85, time = null) {
     if (!this.ctx) this.init();
     if (!this.ctx) return;
@@ -575,6 +649,12 @@ export class AudioEngine {
     const freq = midiToFreq(lane.note + (lane.tune || 0));
     const parentGain = track.level ?? 0.9;
     this.noteEvent(track.id, lane.short);
+
+    const sampleKey = `drum-${track.id}-${laneIdx}`;
+    if (this.sampleBuffers.has(sampleKey)) {
+      this._playSample(sampleKey, track.id, lane, lane.note, lane.note, velocity, t, null, parentGain);
+      return;
+    }
 
     switch (lane.key) {
       case 'kick': this._playKick(track.id, lane, freq, velocity, t, parentGain); break;
@@ -605,6 +685,7 @@ export class AudioEngine {
       case 'lead': this._playLead(effTrack, freq, velocity, t, gateSec); break;
       case 'pluck': this._playPluck(effTrack, freq, velocity, t, gateSec); break;
       case 'lofi': this._playLofi(effTrack, freq, velocity, t, gateSec); break;
+      case 'sampler': this._playSample(`track-${effTrack.id}`, effTrack.id, effTrack, effTrack.sampleRoot ?? 60, note, velocity, t, gateSec, 1.0); break;
       default: this._playFM(effTrack, freq, velocity, t, gateSec);
     }
   }
@@ -646,6 +727,35 @@ export class AudioEngine {
       o.start(t);
       oscs.push(o);
     };
+
+    if (track.engine === 'sampler') {
+      const buf = this.sampleBuffers.get(`track-${track.id}`);
+      if (!buf) return;
+      const dur = buf.duration || 0.1;
+      const sNorm = Math.max(0, Math.min(0.95, typeof track.sampleStart === 'number' ? track.sampleStart : 0));
+      const eNorm = Math.max(sNorm + 0.05, Math.min(1, typeof track.sampleEnd === 'number' ? track.sampleEnd : 1));
+      const offset = sNorm * dur;
+      const playLen = Math.max(0.03, (eNorm - sNorm) * dur);
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const rootNote = track.sampleRoot ?? 60;
+      src.playbackRate.setValueAtTime(Math.max(0.125, Math.min(8, Math.pow(2, ((note + (track.tune || 0)) - rootNote) / 12))), t);
+      if (track.sampleLoop) {
+        src.loop = true;
+        src.loopStart = offset;
+        src.loopEnd = Math.min(dur, offset + playLen);
+        src.start(t, offset);
+      } else {
+        src.start(t, offset, playLen);
+      }
+      filter.frequency.setValueAtTime(320 + (track.filter ?? 0.85) * 14000, t);
+      src.connect(filter);
+      filter.connect(env);
+      this._connectOutput(env, track.id, track, velocity, t);
+      this.noteEvent(track.id, `${track.short} SMPL`);
+      this.sustainedVoices.set(voiceId, { oscs: [src], env, trackId: track.id, release: rel });
+      return;
+    }
 
     if (track.engine === 'bass') {
       addOsc('sawtooth', freq);
