@@ -2837,3 +2837,297 @@ input[type="range"]::-moz-range-thumb {
     height: clamp(86px, 24dvh, 128px);
   }
 }
+
+/* ============================================
+   EVA COLOR THEMES, THEMED PIANO KEYS,
+   LOGO & LAUNCH SPLASH SCREEN
+   ============================================ */
+:root,
+:root[data-theme="eva01"] {
+  --bg: #0d0a16;
+  --panel: #161124;
+  --panel-2: #211936;
+  --panel-3: #2c2246;
+  --border: #3d2f61;
+  --text: #f3f0fa;
+  --muted: #a395c2;
+  --accent: #7cff5b;
+  --accent-2: #ff7a18;
+  --accent-soft: rgba(124, 255, 91, 0.16);
+  --key-board-bg: #120c20;
+  --key-white-top: #ece5f7;
+  --key-white-bot: #cdc0e3;
+  --key-white-text: #2a1c47;
+  --key-white-border: #3c2a63;
+  --key-black-top: #312154;
+  --key-black-bot: #150d26;
+  --key-black-text: #b7a8db;
+  --key-black-border: #0b0614;
+}
+
+:root[data-theme="eva02"] {
+  --bg: #13090a;
+  --panel: #1f0f12;
+  --panel-2: #2d1519;
+  --panel-3: #3c1c21;
+  --border: #5b2931;
+  --text: #fff3f0;
+  --muted: #c99696;
+  --accent: #ff4b3a;
+  --accent-2: #ffae34;
+  --accent-soft: rgba(255, 75, 58, 0.18);
+  --key-board-bg: #17080b;
+  --key-white-top: #faebe7;
+  --key-white-bot: #e3c8c2;
+  --key-white-text: #45181d;
+  --key-white-border: #5c242b;
+  --key-black-top: #47191f;
+  --key-black-bot: #1a070a;
+  --key-black-text: #e0b1b1;
+  --key-black-border: #0d0304;
+}
+
+:root[data-theme="eva00"] {
+  --bg: #0a0f18;
+  --panel: #111926;
+  --panel-2: #1a2538;
+  --panel-3: #24334c;
+  --border: #33486b;
+  --text: #eef5ff;
+  --muted: #8ea6c9;
+  --accent: #38bdf8;
+  --accent-2: #facc15;
+  --accent-soft: rgba(56, 189, 248, 0.18);
+  --key-board-bg: #09101c;
+  --key-white-top: #e8f1fc;
+  --key-white-bot: #c3d6ec;
+  --key-white-text: #162a47;
+  --key-white-border: #2c4366;
+  --key-black-top: #1d3150;
+  --key-black-bot: #0b1422;
+  --key-black-text: #a9c4e6;
+  --key-black-border: #050a12;
+}
+
+/* SVG Logo classes follow active EVA theme */
+.logo-frame {
+  fill: var(--panel);
+  stroke: var(--border);
+  stroke-width: 2.5;
+}
+.splash-logo .logo-frame { stroke-width: 3; }
+.logo-bracket-a { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: square; }
+.logo-bracket-b { fill: none; stroke: var(--accent-2); stroke-width: 3; stroke-linecap: square; }
+.logo-pad-a { fill: var(--accent); }
+.logo-pad-b { fill: var(--accent-2); }
+.logo-pad-off { fill: var(--panel-3); }
+
+.brand-logo {
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 6px var(--accent-soft));
+}
+
+/* Theme-matched Piano Keys (instrument highlight still uses --track-color) */
+.piano-board,
+.seq-mini-piano {
+  background: var(--key-board-bg);
+  border-color: var(--border);
+}
+
+.piano-key.white {
+  background: linear-gradient(180deg, var(--key-white-top) 0%, var(--key-white-bot) 100%);
+  color: var(--key-white-text);
+  border-color: var(--key-white-border);
+}
+
+.piano-key.black {
+  background: linear-gradient(180deg, var(--key-black-top) 0%, var(--key-black-bot) 100%);
+  color: var(--key-black-text);
+  border-color: var(--key-black-border);
+}
+
+/* Launch / Splash Screen */
+.splash-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 58%),
+    radial-gradient(circle at 50% 80%, color-mix(in srgb, var(--accent-2) 10%, transparent), transparent 55%),
+    var(--bg);
+  padding: 20px;
+  opacity: 1;
+  transition: opacity 0.3s ease;
+}
+
+.splash-screen.hidden-fade {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.splash-grid-bg {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--border) 35%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--border) 35%, transparent) 1px, transparent 1px);
+  background-size: 32px 32px;
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.splash-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 28px 26px;
+  width: 100%;
+  max-width: 340px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.splash-logo-wrap {
+  filter: drop-shadow(0 0 18px var(--accent-soft));
+  animation: splashPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes splashPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+
+.splash-title {
+  font-size: 1.75rem;
+  font-weight: 900;
+  letter-spacing: 0.24em;
+  text-indent: 0.24em;
+  color: var(--text);
+}
+
+.splash-rule {
+  width: 72px;
+  height: 3px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+}
+
+.splash-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
+
+.splash-by {
+  color: var(--muted);
+  letter-spacing: 0.08em;
+}
+
+.splash-ver {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.splash-enter-btn {
+  margin-top: 8px;
+  width: 100%;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #0b0813;
+  font-family: var(--mono);
+  font-size: 0.86rem;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  text-indent: 0.18em;
+  cursor: pointer;
+  box-shadow: 0 0 20px var(--accent-soft);
+}
+
+.splash-enter-btn:active {
+  transform: scale(0.98);
+}
+
+.btn-hw-mod.active {
+  color: #0b0813;
+}
+
+/* Dual-layer mini piano inside SEQ NOTE ribbon */
+.seq-dual-mini-piano {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+}
+
+.seq-mini-row {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+}
+
+.seq-mini-oct-lbl {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  font-family: var(--mono);
+  font-size: 0.6rem;
+  font-weight: 800;
+  color: var(--muted);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.seq-dual-mini-piano .seq-mini-piano {
+  flex: 1;
+  height: 62px;
+}
+
+@media (max-width: 719px) {
+  .seq-dual-mini-piano .seq-mini-piano {
+    height: 54px;
+  }
+}
+
+@media (max-height: 520px) {
+  .seq-dual-mini-piano .seq-mini-piano {
+    height: 46px;
+  }
+}
+
+/* Sharp DPR-matched OLED height (no aspect distortion) */
+.skiff-deck .oled-bezel canvas {
+  width: 100%;
+  height: 74px;
+  max-height: none;
+  object-fit: fill;
+  display: block;
+}
+
+@media (max-width: 719px) {
+  .skiff-deck .oled-bezel canvas {
+    height: 62px;
+  }
+}
+
+@media (max-height: 520px) {
+  .skiff-deck .oled-bezel canvas {
+    height: 46px;
+  }
+}

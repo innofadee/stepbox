@@ -25,12 +25,21 @@ export class MiniDisplay {
 
   draw() {
     if (!this.canvas || !this.ctx) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(180, Math.round(rect.width || 420));
+    const h = Math.max(40, Math.round(rect.height || 72));
+    const targetW = Math.round(w * dpr);
+    const targetH = Math.round(h * dpr);
+    if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+      this.canvas.width = targetW;
+      this.canvas.height = targetH;
+    }
     const ctx = this.ctx;
-    const w = this.canvas.width;
-    const h = this.canvas.height;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const state = this.getState();
     const seq = this.getSequencer();
-    const theme = SKIFF_THEMES[state.theme] || SKIFF_THEMES.crypt;
+    const theme = SKIFF_THEMES[state.theme] || SKIFF_THEMES.eva01;
     const track = state.tracks[state.selectedTrack] || state.tracks[0];
     const accent = track.color || theme.accent;
     const shiftOn = Boolean(this.isShiftActive && this.isShiftActive());

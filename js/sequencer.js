@@ -37,6 +37,8 @@ export class Sequencer {
     this.isPlaying = false;
     this.currentStep = 0;
     this.displayStep = -1;
+    this.lastStepTime = 0;
+    this.lastStepDur = 0.125;
     this.chainPos = 0;
     this.nextNoteTime = 0;
     this.timerId = null;
@@ -233,16 +235,32 @@ export class Sequencer {
     }
   }
 
+  getNearestStep(patternLength = 16) {
+    if (!this.isPlaying || this.displayStep < 0) return -1;
+    const elapsed = this.audio.currentTime - this.lastStepTime;
+    const progress = elapsed / Math.max(0.04, this.lastStepDur);
+    if (progress > 0.5) {
+      return (this.displayStep + 1) % Math.max(1, patternLength);
+    }
+    return this.displayStep;
+  }
+
   _startRafLoop() {
     const tick = () => {
       if (!this.isPlaying) return;
       const now = this.audio.currentTime;
       let latest = this.displayStep;
+      let latestTime = this.lastStepTime;
       while (this.uiQueue.length && this.uiQueue[0].time <= now + 0.01) {
-        latest = this.uiQueue.shift().step;
+        const ev = this.uiQueue.shift();
+        latest = ev.step;
+        latestTime = ev.time;
       }
       if (latest !== this.displayStep) {
         this.displayStep = latest;
+        this.lastStepTime = latestTime;
+        const state = this.getState();
+        this.lastStepDur = (60.0 / Math.max(40, state.bpm)) * 0.25;
         if (typeof this.onStepUI === 'function') this.onStepUI(latest);
       }
       this.rafId = window.requestAnimationFrame(tick);

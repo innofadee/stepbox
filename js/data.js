@@ -8,9 +8,9 @@ export const NUM_PATTERNS = 8;
 export const PATTERN_NAMES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
 export const SKIFF_THEMES = {
-  crypt: { id: 'crypt', label: 'CRYPT', accent: '#f59e0b', screenBg: '#070a0f', screenFg: '#eef2f7', screenDim: '#8b95a7' },
-  neon: { id: 'neon', label: 'NEON', accent: '#22d3ee', screenBg: '#060714', screenFg: '#f0f9ff', screenDim: '#818cf8' },
-  quark: { id: 'quark', label: 'QUARK', accent: '#a3e635', screenBg: '#090d08', screenFg: '#ecfccb', screenDim: '#84a970' }
+  eva01: { id: 'eva01', label: 'EVA-01', accent: '#7cff5b', screenBg: '#090611', screenFg: '#f3f0fa', screenDim: '#a395c2' },
+  eva02: { id: 'eva02', label: 'EVA-02', accent: '#ff4b3a', screenBg: '#100708', screenFg: '#fff3f0', screenDim: '#c99696' },
+  eva00: { id: 'eva00', label: 'EVA-00', accent: '#38bdf8', screenBg: '#070b12', screenFg: '#eef5ff', screenDim: '#8ea6c9' }
 };
 
 export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -214,7 +214,7 @@ export function createDemoProject() {
 
   return {
     version: 2,
-    theme: 'crypt',
+    theme: 'eva01',
     bpm: 118,
     bpmLock: false,
     swing: 12,

@@ -600,13 +600,118 @@ export class AudioEngine {
 
     switch (effTrack.engine) {
       case 'bass': this._playBass(effTrack, freq, velocity, t, gateSec); break;
-      case 'fm': this._playFM(effTrack, freq, velocity, t); break;
+      case 'fm': this._playFM(effTrack, freq, velocity, t, gateSec); break;
       case 'pad': this._playPad(effTrack, freq, velocity, t, gateSec); break;
       case 'lead': this._playLead(effTrack, freq, velocity, t, gateSec); break;
-      case 'pluck': this._playPluck(effTrack, freq, velocity, t); break;
-      case 'lofi': this._playLofi(effTrack, freq, velocity, t); break;
-      default: this._playFM(effTrack, freq, velocity, t);
+      case 'pluck': this._playPluck(effTrack, freq, velocity, t, gateSec); break;
+      case 'lofi': this._playLofi(effTrack, freq, velocity, t, gateSec); break;
+      default: this._playFM(effTrack, freq, velocity, t, gateSec);
     }
+  }
+
+  noteOn(track, note, velocity = 0.85, voiceId = note) {
+    if (!this.ctx) this.init();
+    if (!this.ctx) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    if (!this.sustainedVoices) this.sustainedVoices = new Map();
+    if (this.sustainedVoices.has(voiceId)) this.noteOff(voiceId, 0.04);
+
+    const t = this.ctx.currentTime + 0.004;
+    const freq = midiToFreq(note + (track.tune || 0));
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    const cut = 280 + (track.filter ?? 0.65) * 5800;
+    filter.frequency.setValueAtTime(cut, t);
+    filter.Q.value = track.engine === 'lead' ? 2 + (track.drive || 0) * 5 : 1.1 + (track.drive || 0) * 2.5;
+
+    const env = this.ctx.createGain();
+    const peak = track.engine === 'pad' ? 0.34 : track.engine === 'lead' ? 0.38 : 0.56;
+    const atkDef = track.engine === 'pad' ? 0.14 : 0.012;
+    const atk = Math.max(0.003, Math.min(1.5, typeof track.attack === 'number' ? 0.003 + track.attack * 1.2 : atkDef));
+    const dcy = Math.max(0.04, 0.04 + (track.decay ?? 0.5) * 0.9);
+    const susLevel = typeof track.sustain === 'number' ? Math.max(0.05, Math.min(1.0, track.sustain)) : 0.72;
+    const sus = peak * susLevel;
+    const rel = Math.max(0.04, typeof track.release === 'number' ? 0.04 + track.release * 1.8 : 0.24);
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(peak, t + atk);
+    env.gain.setTargetAtTime(sus, t + atk, dcy * 0.35);
+
+    const oscs = [];
+    const addOsc = (type, f, det = 0) => {
+      const o = this.ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(f, t);
+      if (det) o.detune.setValueAtTime(det, t);
+      o.connect(filter);
+      o.start(t);
+      oscs.push(o);
+    };
+
+    if (track.engine === 'bass') {
+      addOsc('sawtooth', freq);
+      addOsc('triangle', freq * 0.5);
+    } else if (track.engine === 'pad') {
+      addOsc('sawtooth', freq, -9);
+      addOsc('triangle', freq * 1.5, 0);
+      addOsc('sawtooth', freq * 2, 9);
+    } else if (track.engine === 'lead') {
+      addOsc('sawtooth', freq);
+      addOsc('square', freq * (1 + (track.drive || 0) * 0.012));
+    } else if (track.engine === 'lofi') {
+      const o = this.ctx.createOscillator();
+      const lfo = this.ctx.createOscillator();
+      const lg = this.ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(freq, t);
+      lfo.frequency.setValueAtTime(4.8, t);
+      lg.gain.setValueAtTime(freq * (0.007 + (track.drive || 0) * 0.018), t);
+      lfo.connect(lg); lg.connect(o.frequency);
+      o.connect(filter);
+      o.start(t); lfo.start(t);
+      oscs.push(o, lfo);
+    } else {
+      // fm / pluck sustain voice
+      const c = this.ctx.createOscillator();
+      const m = this.ctx.createOscillator();
+      const mg = this.ctx.createGain();
+      c.type = track.engine === 'pluck' ? 'sawtooth' : 'sine';
+      m.type = 'sine';
+      c.frequency.setValueAtTime(freq, t);
+      m.frequency.setValueAtTime(freq * ((track.drive || 0) > 0.45 ? 2 : 1.5), t);
+      mg.gain.setValueAtTime(freq * (0.3 + (track.drive || 0) * 2.2), t);
+      mg.gain.setTargetAtTime(freq * 0.18, t, 0.25);
+      m.connect(mg); mg.connect(c.frequency);
+      c.connect(filter);
+      c.start(t); m.start(t);
+      oscs.push(c, m);
+    }
+
+    filter.connect(env);
+    this._connectOutput(env, track.id, track, velocity, t);
+    this.noteEvent(track.id, `${track.short} HOLD`);
+    this.sustainedVoices.set(voiceId, { oscs, env, trackId: track.id, release: rel });
+  }
+
+  noteOff(voiceId, releaseSec = null) {
+    if (!this.sustainedVoices || !this.sustainedVoices.has(voiceId)) return;
+    const voice = this.sustainedVoices.get(voiceId);
+    this.sustainedVoices.delete(voiceId);
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const rel = releaseSec !== null ? releaseSec : (voice.release || 0.22);
+    try {
+      voice.env.gain.cancelScheduledValues(now);
+      voice.env.gain.setValueAtTime(Math.max(0.0001, voice.env.gain.value), now);
+      voice.env.gain.exponentialRampToValueAtTime(0.0001, now + rel);
+      voice.oscs.forEach((o) => {
+        try { o.stop(now + rel + 0.04); } catch (_) {}
+      });
+    } catch (_) {}
+  }
+
+  allNotesOff(releaseSec = 0.12) {
+    if (!this.sustainedVoices) return;
+    [...this.sustainedVoices.keys()].forEach((id) => this.noteOff(id, releaseSec));
   }
 
   // --- Drum Voices ---
@@ -725,9 +830,21 @@ export class AudioEngine {
     osc.stop(t + decay + 0.03); mod.stop(t + decay + 0.03);
   }
 
+  _applyAdsrOneShot(env, track, peak, defaultAtk, decayDur, t) {
+    const atk = Math.max(0.003, typeof track.attack === 'number' ? 0.003 + track.attack * 0.85 : defaultAtk);
+    const sus = typeof track.sustain === 'number' ? Math.max(0.05, Math.min(1.0, track.sustain)) : 0.65;
+    const rel = Math.max(0.03, typeof track.release === 'number' ? 0.03 + track.release * 1.1 : decayDur * 0.45);
+    const total = Math.max(atk + rel + 0.04, decayDur + (typeof track.release === 'number' ? track.release * 0.6 : 0));
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(peak, t + atk);
+    env.gain.linearRampToValueAtTime(Math.max(0.001, peak * sus), t + atk + Math.max(0.02, (total - atk) * 0.42));
+    env.gain.exponentialRampToValueAtTime(0.0001, t + total);
+    return total;
+  }
+
   // --- Melodic Synth Voices ---
   _playBass(track, freq, vel, t, gateSec = null) {
-    const decay = Math.max(0.1 + track.decay * 0.78, gateSec ? gateSec * 1.1 : 0);
+    const baseDecay = Math.max(0.1 + track.decay * 0.78, gateSec ? gateSec * 1.1 : 0);
     const osc1 = this.ctx.createOscillator();
     const osc2 = this.ctx.createOscillator();
     osc1.type = 'sawtooth';
@@ -738,20 +855,18 @@ export class AudioEngine {
     filter.type = 'lowpass';
     const baseCut = 110 + track.filter * 2400;
     filter.frequency.setValueAtTime(baseCut * 2.6, t);
-    filter.frequency.exponentialRampToValueAtTime(Math.max(70, baseCut * 0.4), t + decay * 0.78);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(70, baseCut * 0.4), t + baseDecay * 0.78);
     filter.Q.value = 1.6 + track.drive * 10;
     const env = this.ctx.createGain();
-    env.gain.setValueAtTime(0.001, t);
-    env.gain.linearRampToValueAtTime(0.76, t + 0.007);
-    env.gain.exponentialRampToValueAtTime(0.001, t + decay);
+    const total = this._applyAdsrOneShot(env, track, 0.76, 0.007, baseDecay, t);
     osc1.connect(filter); osc2.connect(filter); filter.connect(env);
     this._connectOutput(env, track.id, track, vel, t);
     osc1.start(t); osc2.start(t);
-    osc1.stop(t + decay + 0.05); osc2.stop(t + decay + 0.05);
+    osc1.stop(t + total + 0.05); osc2.stop(t + total + 0.05);
   }
 
-  _playFM(track, freq, vel, t) {
-    const decay = 0.12 + track.decay * 0.95;
+  _playFM(track, freq, vel, t, gateSec = null) {
+    const baseDecay = Math.max(0.14 + track.decay * 1.15, gateSec ? gateSec * 1.15 : 0);
     const carrier = this.ctx.createOscillator();
     const mod = this.ctx.createOscillator();
     const mod2 = this.ctx.createOscillator();
@@ -767,50 +882,46 @@ export class AudioEngine {
     mod2.frequency.setValueAtTime(freq * ratio2, t);
     const modDepth = freq * (0.4 + track.drive * 4.5);
     modGain.gain.setValueAtTime(modDepth, t);
-    modGain.gain.exponentialRampToValueAtTime(Math.max(1, modDepth * 0.08), t + decay * 0.72);
+    modGain.gain.exponentialRampToValueAtTime(Math.max(1, modDepth * 0.08), t + baseDecay * 0.72);
     // Transient FM-1 metallic attack operator
     const mod2Depth = freq * (0.15 + track.filter * 1.8) * (0.4 + vel * 0.6);
     mod2Gain.gain.setValueAtTime(mod2Depth, t);
-    mod2Gain.gain.exponentialRampToValueAtTime(1, t + Math.min(0.18, decay * 0.28));
+    mod2Gain.gain.exponentialRampToValueAtTime(1, t + Math.min(0.18, baseDecay * 0.28));
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(480 + track.filter * 7200, t);
     filter.Q.value = 0.9 + track.drive * 2.4;
-    env.gain.setValueAtTime(0.001, t);
-    env.gain.linearRampToValueAtTime(0.62, t + 0.004);
-    env.gain.exponentialRampToValueAtTime(0.001, t + decay);
+    const total = this._applyAdsrOneShot(env, track, 0.62, 0.004, baseDecay, t);
     mod2.connect(mod2Gain); mod2Gain.connect(mod.frequency);
     mod.connect(modGain); modGain.connect(carrier.frequency);
     carrier.connect(filter); filter.connect(env);
     this._connectOutput(env, track.id, track, vel, t);
     carrier.start(t); mod.start(t); mod2.start(t);
-    carrier.stop(t + decay + 0.06); mod.stop(t + decay + 0.06); mod2.stop(t + decay + 0.06);
+    carrier.stop(t + total + 0.06); mod.stop(t + total + 0.06); mod2.stop(t + total + 0.06);
   }
 
   _playPad(track, freq, vel, t, gateSec = null) {
-    const decay = Math.max(0.4 + track.decay * 1.5, gateSec ? gateSec * 1.35 : 0);
+    const baseDecay = Math.max(0.4 + track.decay * 1.5, gateSec ? gateSec * 1.35 : 0);
     const intervals = [0, 7, 12];
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(300 + track.filter * 4200, t);
     filter.Q.value = 1 + track.drive * 3;
     const env = this.ctx.createGain();
-    env.gain.setValueAtTime(0.001, t);
-    env.gain.linearRampToValueAtTime(0.24, t + 0.05 + track.decay * 0.09);
-    env.gain.exponentialRampToValueAtTime(0.001, t + decay);
+    const total = this._applyAdsrOneShot(env, track, 0.24, 0.05 + track.decay * 0.09, baseDecay, t);
     intervals.forEach((semi, idx) => {
       const osc = this.ctx.createOscillator();
       osc.type = idx === 1 ? 'triangle' : 'sawtooth';
       osc.frequency.setValueAtTime(freq * Math.pow(2, semi / 12), t);
       osc.detune.setValueAtTime((idx - 1) * 9, t);
       osc.connect(filter);
-      osc.start(t); osc.stop(t + decay + 0.06);
+      osc.start(t); osc.stop(t + total + 0.06);
     });
     filter.connect(env);
     this._connectOutput(env, track.id, track, vel, t);
   }
 
   _playLead(track, freq, vel, t, gateSec = null) {
-    const decay = Math.max(0.14 + track.decay * 0.72, gateSec ? gateSec * 1.15 : 0);
+    const baseDecay = Math.max(0.14 + track.decay * 0.72, gateSec ? gateSec * 1.15 : 0);
     const osc1 = this.ctx.createOscillator();
     const osc2 = this.ctx.createOscillator();
     osc1.type = 'sawtooth';
@@ -822,17 +933,15 @@ export class AudioEngine {
     filter.frequency.setValueAtTime(600 + track.filter * 6000, t);
     filter.Q.value = 2 + track.drive * 6;
     const env = this.ctx.createGain();
-    env.gain.setValueAtTime(0.001, t);
-    env.gain.linearRampToValueAtTime(0.36, t + 0.009);
-    env.gain.exponentialRampToValueAtTime(0.001, t + decay);
+    const total = this._applyAdsrOneShot(env, track, 0.36, 0.009, baseDecay, t);
     osc1.connect(filter); osc2.connect(filter); filter.connect(env);
     this._connectOutput(env, track.id, track, vel, t);
     osc1.start(t); osc2.start(t);
-    osc1.stop(t + decay + 0.05); osc2.stop(t + decay + 0.05);
+    osc1.stop(t + total + 0.05); osc2.stop(t + total + 0.05);
   }
 
-  _playPluck(track, freq, vel, t) {
-    const decay = 0.1 + track.decay * 0.5;
+  _playPluck(track, freq, vel, t, gateSec = null) {
+    const baseDecay = Math.max(0.12 + track.decay * 0.65, gateSec ? gateSec * 1.05 : 0);
     const osc = this.ctx.createOscillator();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(freq, t);
@@ -840,19 +949,17 @@ export class AudioEngine {
     filter.type = 'lowpass';
     const top = 700 + track.filter * 6500;
     filter.frequency.setValueAtTime(top, t);
-    filter.frequency.exponentialRampToValueAtTime(Math.max(180, top * 0.16), t + decay * 0.6);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(180, top * 0.16), t + baseDecay * 0.6);
     filter.Q.value = 2.5 + track.drive * 4.5;
     const env = this.ctx.createGain();
-    env.gain.setValueAtTime(0.001, t);
-    env.gain.linearRampToValueAtTime(0.55, t + 0.003);
-    env.gain.exponentialRampToValueAtTime(0.001, t + decay);
+    const total = this._applyAdsrOneShot(env, track, 0.55, 0.003, baseDecay, t);
     osc.connect(filter); filter.connect(env);
     this._connectOutput(env, track.id, track, vel, t);
-    osc.start(t); osc.stop(t + decay + 0.05);
+    osc.start(t); osc.stop(t + total + 0.05);
   }
 
-  _playLofi(track, freq, vel, t) {
-    const decay = 0.18 + track.decay * 0.85;
+  _playLofi(track, freq, vel, t, gateSec = null) {
+    const baseDecay = Math.max(0.2 + track.decay * 1.1, gateSec ? gateSec * 1.2 : 0);
     const osc = this.ctx.createOscillator();
     const lfo = this.ctx.createOscillator();
     const lfoGain = this.ctx.createGain();
@@ -866,12 +973,10 @@ export class AudioEngine {
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(420 + track.filter * 2400, t);
     const env = this.ctx.createGain();
-    env.gain.setValueAtTime(0.001, t);
-    env.gain.linearRampToValueAtTime(0.56, t + 0.014);
-    env.gain.exponentialRampToValueAtTime(0.001, t + decay);
+    const total = this._applyAdsrOneShot(env, track, 0.56, 0.014, baseDecay, t);
     osc.connect(filter); filter.connect(env);
     this._connectOutput(env, track.id, track, vel, t);
     osc.start(t); lfo.start(t);
-    osc.stop(t + decay + 0.05); lfo.stop(t + decay + 0.05);
+    osc.stop(t + total + 0.05); lfo.stop(t + total + 0.05);
   }
 }
