@@ -107,7 +107,7 @@
           <div class="panel-header">
             <div class="panel-title-group">
               <h2 id="seq-mode-title" class="panel-title">DRUM MATRIX</h2>
-              <span id="seq-track-badge" class="track-badge">T1 DRUMS</span>
+              <button id="seq-track-badge" class="track-badge track-badge-btn" type="button" title="Tap to switch sound preset or drum kit">T1 DRUMS ▾</button>
             </div>
             <div class="seq-actions">
               <div id="page-buttons" class="page-buttons" aria-label="Step pages"></div>
@@ -162,6 +162,16 @@
                   <button type="button" class="btn-chip" data-ratchet="2">2x</button>
                   <button type="button" class="btn-chip" data-ratchet="3">3x</button>
                   <button type="button" class="btn-chip" data-ratchet="4">4x</button>
+                </div>
+              </div>
+              <div class="knob-row" id="step-len-row">
+                <label>LEN (GATE) <span id="step-len-val">1 ST</span></label>
+                <div id="step-len-btns" class="len-btns">
+                  <button type="button" class="btn-chip" data-len="0.5">½</button>
+                  <button type="button" class="btn-chip active" data-len="1">1</button>
+                  <button type="button" class="btn-chip" data-len="2">2</button>
+                  <button type="button" class="btn-chip" data-len="4">4</button>
+                  <button type="button" class="btn-chip" data-len="8">8</button>
                 </div>
               </div>
             </div>
@@ -222,7 +232,10 @@
               <h2 id="synth-mode-title" class="panel-title">KIT &amp; PRESETS</h2>
               <span id="synth-track-badge" class="track-badge">T1 DRUMS</span>
             </div>
-            <button id="btn-audition" class="btn-chip btn-accent" type="button">▶ HIT</button>
+            <div class="mode-switch">
+              <button id="btn-synth-reset" class="btn-chip" type="button" title="Restore current preset or drum kit defaults">RESET</button>
+              <button id="btn-audition" class="btn-chip btn-accent" type="button">▶ HIT</button>
+            </div>
           </div>
 
           <!-- Drum Kit & Lane selector (for T1 DRUMS) -->
@@ -273,6 +286,16 @@
           </div>
           <div id="keyboard-wrap" class="keyboard-wrap piano-scroll"></div>
           <div id="step-keys-wrap" class="step-keys-wrap hidden" aria-label="FM-1 style 16-step keyboard editor"></div>
+          <div id="step-keys-note-bar" class="step-keys-note-bar hidden" aria-label="Selected step note picker">
+            <div class="note-picker-head">
+              <span class="strip-label">STEP <strong id="sk-step-num">01</strong> NOTE: <strong id="sk-note-val">C3</strong></span>
+              <div class="mode-switch">
+                <button id="btn-sk-oct-down" class="btn-chip" type="button">OCT −</button>
+                <button id="btn-sk-oct-up" class="btn-chip" type="button">OCT +</button>
+              </div>
+            </div>
+            <div id="sk-note-strip" class="step-note-strip"></div>
+          </div>
           <div id="live-pads-wrap" class="live-pads-wrap hidden"></div>
           <p id="keys-hint" class="view-hint">Scroll keys freely (or tap <strong>GLISS</strong> to slide across notes) · Tap lower on a key for higher velocity · Turn on <strong>REC</strong> to overdub. Desktop: A–K keys, or switch to <strong>16 STEP</strong> (1–8 / Q–I).</p>
         </section>
@@ -421,6 +444,15 @@
     </nav>
   </div>
 
+  <div id="preset-picker-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Quick sound picker">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <span id="preset-picker-title" class="panel-title">CHOOSE SOUND</span>
+        <button id="btn-preset-picker-close" class="btn-chip" type="button">DONE</button>
+      </div>
+      <div id="preset-picker-list" class="preset-grid modal-list"></div>
+    </div>
+  </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script type="module" src="./js/app.js"></script>
 </body>

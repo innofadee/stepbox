@@ -173,6 +173,8 @@ export class Sequencer {
 
       const stepNotes = getStepNotes(step, track.defaultNote);
       const baseVel = typeof step.velocity === 'number' ? step.velocity : 0.85;
+      const stepLen = Math.max(0.5, Math.min(8, Number(step.len) || 1));
+      const gateSec = stepDur * stepLen;
       const polyScale = stepNotes.length > 1 ? 1 / Math.sqrt(stepNotes.length) : 1;
       const lockedTrack = (step.locks && typeof step.locks === 'object')
         ? { ...track, ...step.locks }
@@ -186,10 +188,10 @@ export class Sequencer {
           const arpNote = seqNotes[r % seqNotes.length];
           const subVel = velJitter(r === 0 ? baseVel : baseVel * 0.78);
           const subTime = Math.max(this.audio.currentTime, time + r * subDur + jitter());
-          this.audio.trigger(lockedTrack, arpNote, subVel, subTime);
+          this.audio.trigger(lockedTrack, arpNote, subVel, subTime, subDur * 0.95);
           if (this.midi.enabled && track.midiEnabled) {
             window.setTimeout(() => {
-              this.midi.sendNote(track.midiChannel, arpNote + (lockedTrack.tune || 0), subVel, 90);
+              this.midi.sendNote(track.midiChannel, arpNote + (lockedTrack.tune || 0), subVel, Math.round(subDur * 950));
             }, Math.max(0, delayMs + r * subDur * 1000));
           }
         }
@@ -198,14 +200,15 @@ export class Sequencer {
 
       const ratch = Math.max(1, Math.min(4, step.ratchet || 1));
       const subDur = stepDur / ratch;
+      const subGateSec = ratch > 1 ? subDur * 0.92 : gateSec;
       for (let r = 0; r < ratch; r++) {
         const subVel = velJitter(r === 0 ? baseVel : baseVel * Math.max(0.5, 0.88 - r * 0.12));
         const subTime = Math.max(this.audio.currentTime, time + r * subDur + jitter());
         stepNotes.forEach((n) => {
-          this.audio.trigger(lockedTrack, n, subVel * polyScale, subTime);
+          this.audio.trigger(lockedTrack, n, subVel * polyScale, subTime, subGateSec);
           if (this.midi.enabled && track.midiEnabled) {
             window.setTimeout(() => {
-              this.midi.sendNote(track.midiChannel, n + (lockedTrack.tune || 0), subVel, 100);
+              this.midi.sendNote(track.midiChannel, n + (lockedTrack.tune || 0), subVel, Math.round(subGateSec * 950));
             }, Math.max(0, delayMs + r * subDur * 1000));
           }
         });

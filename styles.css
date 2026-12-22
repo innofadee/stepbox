@@ -475,6 +475,113 @@ html, body {
   color: var(--text);
 }
 
+.track-badge-btn {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.track-badge-btn:active {
+  transform: scale(0.96);
+}
+
+.len-btns {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.step-keys-note-bar {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.step-pad.vel-dragging,
+.drum-step-cell.vel-dragging {
+  touch-action: none;
+  box-shadow: 0 0 0 2px var(--accent), 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.step-pad.is-tied {
+  border-color: color-mix(in srgb, var(--track-color) 65%, var(--border));
+  background: color-mix(in srgb, var(--track-color) 14%, var(--panel-2));
+}
+
+.step-pad.is-tied::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  right: 6px;
+  bottom: 10px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--track-color);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.step-pad.has-tail::before {
+  content: '';
+  position: absolute;
+  right: -5px;
+  width: 14px;
+  bottom: 10px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--track-color);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 7, 10, 0.72);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 90;
+  padding: 12px;
+}
+
+@media (min-width: 680px) {
+  .modal-backdrop {
+    align-items: center;
+  }
+}
+
+.modal-sheet {
+  width: 100%;
+  max-width: 640px;
+  max-height: 72dvh;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.modal-list {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 4px;
+}
+
 .seq-actions, .page-buttons, .mode-switch, .scale-controls {
   display: flex;
   align-items: center;

@@ -33,8 +33,8 @@ export function midiToName(midi) {
   return `${n}${o}`;
 }
 
-export function createStep(active = false, note = 60, velocity = 0.85, prob = 100, ratchet = 1, locks = null, notes = null) {
-  const step = { active, note, velocity, prob, ratchet };
+export function createStep(active = false, note = 60, velocity = 0.85, prob = 100, ratchet = 1, locks = null, notes = null, len = 1) {
+  const step = { active, note, velocity, prob, ratchet, len };
   if (Array.isArray(notes) && notes.length > 0) {
     step.notes = [...new Set(notes.map((n) => Math.max(0, Math.min(127, Math.round(n)))))].sort((a, b) => a - b);
     step.note = step.notes[0];

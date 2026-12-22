@@ -587,22 +587,25 @@ export class AudioEngine {
     }
   }
 
-  trigger(track, note, velocity = 0.85, time = null) {
+  trigger(track, note, velocity = 0.85, time = null, gateSec = null) {
     if (!this.ctx) this.init();
     if (!this.ctx) return;
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     const t = time !== null ? time : this.ctx.currentTime + 0.005;
     const freq = midiToFreq(note + (track.tune || 0));
+    const effTrack = gateSec && gateSec > 0
+      ? { ...track, decay: Math.max(track.decay || 0.25, Math.min(1.0, (gateSec * 0.95) / 1.15)) }
+      : track;
     this.noteEvent(track.id, `${track.short} ${Math.round(freq)}Hz`);
 
-    switch (track.engine) {
-      case 'bass': this._playBass(track, freq, velocity, t); break;
-      case 'fm': this._playFM(track, freq, velocity, t); break;
-      case 'pad': this._playPad(track, freq, velocity, t); break;
-      case 'lead': this._playLead(track, freq, velocity, t); break;
-      case 'pluck': this._playPluck(track, freq, velocity, t); break;
-      case 'lofi': this._playLofi(track, freq, velocity, t); break;
-      default: this._playFM(track, freq, velocity, t);
+    switch (effTrack.engine) {
+      case 'bass': this._playBass(effTrack, freq, velocity, t, gateSec); break;
+      case 'fm': this._playFM(effTrack, freq, velocity, t); break;
+      case 'pad': this._playPad(effTrack, freq, velocity, t, gateSec); break;
+      case 'lead': this._playLead(effTrack, freq, velocity, t, gateSec); break;
+      case 'pluck': this._playPluck(effTrack, freq, velocity, t); break;
+      case 'lofi': this._playLofi(effTrack, freq, velocity, t); break;
+      default: this._playFM(effTrack, freq, velocity, t);
     }
   }
 
@@ -723,8 +726,8 @@ export class AudioEngine {
   }
 
   // --- Melodic Synth Voices ---
-  _playBass(track, freq, vel, t) {
-    const decay = 0.1 + track.decay * 0.78;
+  _playBass(track, freq, vel, t, gateSec = null) {
+    const decay = Math.max(0.1 + track.decay * 0.78, gateSec ? gateSec * 1.1 : 0);
     const osc1 = this.ctx.createOscillator();
     const osc2 = this.ctx.createOscillator();
     osc1.type = 'sawtooth';
@@ -783,8 +786,8 @@ export class AudioEngine {
     carrier.stop(t + decay + 0.06); mod.stop(t + decay + 0.06); mod2.stop(t + decay + 0.06);
   }
 
-  _playPad(track, freq, vel, t) {
-    const decay = 0.4 + track.decay * 1.5;
+  _playPad(track, freq, vel, t, gateSec = null) {
+    const decay = Math.max(0.4 + track.decay * 1.5, gateSec ? gateSec * 1.35 : 0);
     const intervals = [0, 7, 12];
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
@@ -806,8 +809,8 @@ export class AudioEngine {
     this._connectOutput(env, track.id, track, vel, t);
   }
 
-  _playLead(track, freq, vel, t) {
-    const decay = 0.14 + track.decay * 0.72;
+  _playLead(track, freq, vel, t, gateSec = null) {
+    const decay = Math.max(0.14 + track.decay * 0.72, gateSec ? gateSec * 1.15 : 0);
     const osc1 = this.ctx.createOscillator();
     const osc2 = this.ctx.createOscillator();
     osc1.type = 'sawtooth';
