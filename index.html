@@ -48,19 +48,23 @@
       </div>
 
       <div class="transport-meta">
+        <button id="btn-shift" class="status-pill btn-hw-mod" type="button" title="Toggle SHIFT layer for K1-K4">SHIFT</button>
+        <button id="btn-bpm-lock" class="status-pill btn-hw-mod" type="button" title="Lock BPM to prevent accidental tempo changes">LOCK</button>
+        <button id="btn-theme" class="status-pill btn-hw-mod" type="button" title="Cycle Skiff theme (Crypt / Neon / Quark)">CRYPT</button>
         <span id="save-status" class="status-pill">SAVED</span>
         <button id="midi-pill" class="status-pill status-midi" type="button">MIDI OFF</button>
       </div>
     </header>
 
-    <!-- Mini Skiff-style OLED Hardware Screen -->
-    <div class="oled-bar">
+    <!-- Skiff Hardware Deck: OLED Screen + Linear K1-K4 Encoders -->
+    <div class="oled-bar skiff-deck">
       <div class="oled-bezel" id="oled-bezel" role="button" tabindex="0" aria-label="Tap to switch display mode">
-        <canvas id="oled-canvas" width="380" height="86"></canvas>
+        <canvas id="oled-canvas" width="420" height="92"></canvas>
       </div>
+      <div id="skiff-knobs" class="skiff-knobs" aria-label="K1 to K4 contextual hardware encoders"></div>
     </div>
 
-    <!-- Pattern & Swing Strip -->
+    <!-- Pattern, Song Chain & Swing Strip -->
     <section class="top-strip">
       <div class="pattern-bar" aria-label="Pattern slots">
         <span class="strip-label">PTN</span>
@@ -71,6 +75,15 @@
           <option value="48">48 ST</option>
           <option value="64">64 ST</option>
         </select>
+        <button id="btn-chain-toggle" class="btn-chip" type="button" title="Toggle Song / Pattern Chain playback">CHAIN</button>
+        <button id="btn-staged-mutes" class="btn-chip" type="button" title="Stage track mutes to apply on next bar">STAGE</button>
+      </div>
+
+      <div id="chain-bar" class="chain-bar hidden" aria-label="Song pattern chain">
+        <span class="strip-label">SONG</span>
+        <div id="chain-slots" class="chain-slots"></div>
+        <button id="btn-chain-add" class="btn-chip" type="button" title="Append current pattern to chain">+ PTN</button>
+        <button id="btn-chain-clr" class="btn-chip btn-danger-soft" type="button" title="Clear pattern chain">CLR</button>
       </div>
 
       <div class="swing-inline">
@@ -146,6 +159,31 @@
                   <button type="button" class="btn-chip" data-ratchet="2">2x</button>
                   <button type="button" class="btn-chip" data-ratchet="3">3x</button>
                   <button type="button" class="btn-chip" data-ratchet="4">4x</button>
+                </div>
+              </div>
+            </div>
+            <!-- Per-Step Parameter Locks (Skiff P-Lock) -->
+            <div id="step-plock-panel" class="plock-panel">
+              <div class="plock-head">
+                <span class="strip-label">P-LOCK <span id="plock-badge" class="plock-badge hidden">LOCKED</span></span>
+                <button id="btn-plock-clear" class="btn-chip btn-danger-soft" type="button">CLR LOCKS</button>
+              </div>
+              <div class="plock-grid">
+                <div class="knob-row">
+                  <label for="plock-filter">FLT <span id="plock-filter-val">—</span></label>
+                  <input id="plock-filter" type="range" min="0" max="100" value="50" />
+                </div>
+                <div class="knob-row">
+                  <label for="plock-decay">DCY <span id="plock-decay-val">—</span></label>
+                  <input id="plock-decay" type="range" min="0" max="100" value="50" />
+                </div>
+                <div class="knob-row">
+                  <label for="plock-drive">DRV <span id="plock-drive-val">—</span></label>
+                  <input id="plock-drive" type="range" min="0" max="100" value="30" />
+                </div>
+                <div class="knob-row">
+                  <label for="plock-tune">TUNE <span id="plock-tune-val">—</span></label>
+                  <input id="plock-tune" type="range" min="-12" max="12" value="0" />
                 </div>
               </div>
             </div>
@@ -313,6 +351,17 @@
                 <select id="midi-output-select" class="compact-select full"></select>
               </div>
               <div id="midi-channel-grid" class="midi-channel-grid"></div>
+              <div class="btn-row wrap" style="margin-top:8px;">
+                <button id="btn-export-patch" class="btn-chip" type="button">EXPORT PATCH</button>
+                <label class="btn-chip file-label">
+                  IMPORT PATCH
+                  <input id="input-import-patch" type="file" accept="application/json" hidden />
+                </label>
+                <label class="btn-chip file-label">
+                  SEND .SYX
+                  <input id="input-import-syx" type="file" accept=".syx,application/octet-stream" hidden />
+                </label>
+              </div>
               <p class="card-note">Note: iOS Safari does not support Web MIDI natively. Use the standalone Web Audio synth directly on iPhone/iPad, or open this PWA in a Web MIDI browser app / desktop Chrome or Edge to drive the FM-1 hardware.</p>
             </div>
 

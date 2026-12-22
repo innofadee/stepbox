@@ -7,6 +7,12 @@ export const NUM_TRACKS = 6;
 export const NUM_PATTERNS = 8;
 export const PATTERN_NAMES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
+export const SKIFF_THEMES = {
+  crypt: { id: 'crypt', label: 'CRYPT', accent: '#f59e0b', screenBg: '#070a0f', screenFg: '#eef2f7', screenDim: '#8b95a7' },
+  neon: { id: 'neon', label: 'NEON', accent: '#22d3ee', screenBg: '#060714', screenFg: '#f0f9ff', screenDim: '#818cf8' },
+  quark: { id: 'quark', label: 'QUARK', accent: '#a3e635', screenBg: '#090d08', screenFg: '#ecfccb', screenDim: '#84a970' }
+};
+
 export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 export const SCALES = {
@@ -27,8 +33,16 @@ export function midiToName(midi) {
   return `${n}${o}`;
 }
 
-export function createStep(active = false, note = 60, velocity = 0.85, prob = 100, ratchet = 1) {
-  return { active, note, velocity, prob, ratchet };
+export function createStep(active = false, note = 60, velocity = 0.85, prob = 100, ratchet = 1, locks = null) {
+  const step = { active, note, velocity, prob, ratchet };
+  if (locks && typeof locks === 'object' && Object.keys(locks).length > 0) {
+    step.locks = { ...locks };
+  }
+  return step;
+}
+
+export function hasStepLocks(step) {
+  return Boolean(step && step.locks && typeof step.locks === 'object' && Object.keys(step.locks).length > 0);
 }
 
 export function createEmptySteps(defaultNote = 60) {
@@ -168,11 +182,16 @@ export function createDemoProject() {
 
   return {
     version: 2,
+    theme: 'crypt',
     bpm: 118,
+    bpmLock: false,
     swing: 12,
     humanize: 18,
     currentPattern: 0,
     selectedTrack: 0,
+    chainEnabled: false,
+    chain: [0, 0, 1, 0],
+    stagedMutesMode: false,
     scale: { root: 9, type: 'minor', octave: 3 },
     fx: {
       master: 0.84,

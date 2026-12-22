@@ -2,9 +2,11 @@ import {
   NOTE_NAMES,
   PATTERN_NAMES,
   SCALES,
+  SKIFF_THEMES,
   SYNTH_ENGINES,
   createDemoProject,
   createStep,
+  hasStepLocks,
   midiToName
 } from './data.js';
 import {
@@ -45,6 +47,8 @@ let scaleGlowEnabled = true;
 let pianoHold = false;
 const activePointers = new Map();
 let fxLatch = false;
+let shiftActive = false;
+const stagedMutes = new Map();
 let saveTimer = null;
 let toastTimer = null;
 let deferredInstallPrompt = null;
@@ -140,18 +144,263 @@ function playLiveNote(track, note, velocity = 0.85, recordToStep = true) {
   }
 }
 
+function applyTheme() {
+  const keys = Object.keys(SKIFF_THEMES);
+  const themeId = keys.includes(state.theme) ? state.theme : 'crypt';
+  state.theme = themeId;
+  document.documentElement.dataset.theme = themeId;
+  const btn = $('btn-theme');
+  if (btn) btn.textContent = SKIFF_THEMES[themeId].label;
+}
+
+function getTargetSoundParams(track = getSelectedTrack()) {
+  if (track.isDrum) return getSelectedDrumLane(track) || track;
+  return track;
+}
+
+function getKnobDefs() {
+  const track = getSelectedTrack();
+  const p = getTargetSoundParams(track);
+  const pct = (v) => `${Math.round((v ?? 0) * 100)}%`;
+  const onSoundChange = () => {
+    scheduleSave();
+    if (currentView === 'synth') renderSynthView();
+    if (currentView === 'mix') renderMixer();
+  };
+  const onFxChange = () => {
+    audio.updateFx(state.fx, state.bpm);
+    scheduleSave();
+    if (currentView === 'fx') renderFxView();
+  };
+
+  if (currentView === 'fx') {
+    if (shiftActive) {
+      return [
+        { label: 'R.DCY', min: 0.4, max: 4.5, step: 0.05, def: 2.3, get: () => state.fx.reverbDecay, set: (v) => { state.fx.reverbDecay = v; onFxChange(); }, fmt: (v) => `${v.toFixed(1)}s` },
+        { label: 'M.MIX', min: 0, max: 1, step: 0.01, def: 0.38, get: () => state.fx.modMix, set: (v) => { state.fx.modMix = v; onFxChange(); }, fmt: pct },
+        { label: 'M.RT', min: 0.08, max: 3.5, step: 0.02, def: 0.45, get: () => state.fx.modRate, set: (v) => { state.fx.modRate = v; onFxChange(); }, fmt: (v) => `${v.toFixed(2)}Hz` },
+        { label: 'VNYL', min: 0, max: 1, step: 0.01, def: 0, get: () => state.fx.vinylAmount || 0, set: (v) => { state.fx.vinylAmount = v; onFxChange(); }, fmt: pct }
+      ];
+    }
+    return [
+      { label: 'REV', min: 0, max: 1, step: 0.01, def: 0.28, get: () => state.fx.reverbMix, set: (v) => { state.fx.reverbMix = v; onFxChange(); }, fmt: pct },
+      { label: 'DLY', min: 0, max: 1, step: 0.01, def: 0.24, get: () => state.fx.delayMix, set: (v) => { state.fx.delayMix = v; onFxChange(); }, fmt: pct },
+      { label: 'D.FB', min: 0, max: 0.9, step: 0.01, def: 0.44, get: () => state.fx.delayFeedback, set: (v) => { state.fx.delayFeedback = v; onFxChange(); }, fmt: pct },
+      { label: 'MSTR', min: 0, max: 1, step: 0.01, def: 0.84, get: () => state.fx.master, set: (v) => { state.fx.master = v; onFxChange(); }, fmt: pct }
+    ];
+  }
+
+  if (currentView === 'mix') {
+    if (shiftActive) {
+      return [
+        { label: 'MSTR', min: 0, max: 1, step: 0.01, def: 0.84, get: () => state.fx.master, set: (v) => { state.fx.master = v; onFxChange(); }, fmt: pct },
+        { label: 'SWG', min: 0, max: 50, step: 1, def: 12, get: () => state.swing, set: (v) => { state.swing = Math.round(v); $('swing-slider').value = String(state.swing); $('swing-val').textContent = `${state.swing}%`; scheduleSave(); }, fmt: (v) => `${Math.round(v)}%` },
+        { label: 'HUM', min: 0, max: 100, step: 1, def: 18, get: () => state.humanize, set: (v) => { state.humanize = Math.round(v); $('hum-slider').value = String(state.humanize); $('hum-val').textContent = `${state.humanize}%`; scheduleSave(); }, fmt: (v) => `${Math.round(v)}%` },
+        { label: 'FLT', min: 0, max: 1, step: 0.01, def: 0.65, get: () => p.filter ?? 0.65, set: (v) => { p.filter = v; onSoundChange(); }, fmt: pct }
+      ];
+    }
+    return [
+      { label: 'LVL', min: 0, max: 1, step: 0.01, def: 0.8, get: () => track.level ?? 0.8, set: (v) => { track.level = v; onSoundChange(); }, fmt: pct },
+      { label: 'PAN', min: -1, max: 1, step: 0.02, def: 0, get: () => track.pan ?? 0, set: (v) => { track.pan = v; onSoundChange(); }, fmt: (v) => (Math.abs(v) < 0.04 ? 'C' : v < 0 ? `L${Math.round(-v * 100)}` : `R${Math.round(v * 100)}`) },
+      { label: 'REV', min: 0, max: 1, step: 0.01, def: 0.2, get: () => p.reverb ?? 0.2, set: (v) => { p.reverb = v; onSoundChange(); }, fmt: pct },
+      { label: 'DLY', min: 0, max: 1, step: 0.01, def: 0.15, get: () => p.delay ?? 0.15, set: (v) => { p.delay = v; onSoundChange(); }, fmt: pct }
+    ];
+  }
+
+  if (shiftActive) {
+    return [
+      { label: 'REV', min: 0, max: 1, step: 0.01, def: 0.2, get: () => p.reverb ?? 0.2, set: (v) => { p.reverb = v; onSoundChange(); }, fmt: pct },
+      { label: 'DLY', min: 0, max: 1, step: 0.01, def: 0.15, get: () => p.delay ?? 0.15, set: (v) => { p.delay = v; onSoundChange(); }, fmt: pct },
+      { label: 'HUM', min: 0, max: 100, step: 1, def: 18, get: () => state.humanize, set: (v) => { state.humanize = Math.round(v); $('hum-slider').value = String(state.humanize); $('hum-val').textContent = `${state.humanize}%`; scheduleSave(); }, fmt: (v) => `${Math.round(v)}%` },
+      { label: 'LVL', min: 0, max: 1, step: 0.01, def: 0.85, get: () => track.level ?? 0.85, set: (v) => { track.level = v; onSoundChange(); }, fmt: pct }
+    ];
+  }
+
+  return [
+    { label: 'FLT', min: 0, max: 1, step: 0.01, def: 0.65, get: () => p.filter ?? 0.65, set: (v) => { p.filter = v; onSoundChange(); }, fmt: pct },
+    { label: 'DCY', min: 0.05, max: 1, step: 0.01, def: 0.45, get: () => p.decay ?? 0.45, set: (v) => { p.decay = v; onSoundChange(); }, fmt: pct },
+    { label: 'DRV', min: 0, max: 1, step: 0.01, def: 0.25, get: () => p.drive ?? 0.25, set: (v) => { p.drive = v; onSoundChange(); }, fmt: pct },
+    {
+      label: currentView === 'synth' ? 'TUNE' : 'SWG',
+      min: currentView === 'synth' ? -12 : 0,
+      max: currentView === 'synth' ? 12 : 50,
+      step: 1,
+      def: currentView === 'synth' ? 0 : 12,
+      get: () => (currentView === 'synth' ? (p.tune ?? 0) : state.swing),
+      set: (v) => {
+        if (currentView === 'synth') {
+          p.tune = Math.round(v);
+          onSoundChange();
+        } else {
+          state.swing = Math.round(v);
+          $('swing-slider').value = String(state.swing);
+          $('swing-val').textContent = `${state.swing}%`;
+          scheduleSave();
+        }
+      },
+      fmt: (v) => (currentView === 'synth' ? `${Math.round(v) >= 0 ? '+' : ''}${Math.round(v)}` : `${Math.round(v)}%`)
+    }
+  ];
+}
+
+function renderSkiffKnobs() {
+  const wrap = $('skiff-knobs');
+  if (!wrap) return;
+  const defs = getKnobDefs();
+  const track = getSelectedTrack();
+  const knobColor = shiftActive ? '#fbbf24' : (track.color || 'var(--accent)');
+  wrap.innerHTML = '';
+
+  defs.forEach((def, idx) => {
+    const val = def.get();
+    const norm = Math.max(0, Math.min(1, (val - def.min) / (def.max - def.min)));
+    const el = document.createElement('div');
+    el.className = `skiff-knob ${shiftActive ? 'shift-mode' : ''}`;
+    el.style.setProperty('--knob-color', knobColor);
+    el.style.setProperty('--knob-deg', `${Math.round(norm * 270)}deg`);
+    el.style.setProperty('--needle-deg', `${Math.round(norm * 270 - 135)}deg`);
+    el.title = `Drag vertically to adjust ${def.label} · Double-tap to reset`;
+    el.innerHTML = `
+      <div class="knob-dial"><span class="knob-needle"></span></div>
+      <div class="knob-meta">
+        <span class="knob-id">K${idx + 1} ${def.label}</span>
+        <span class="knob-val">${def.fmt(val)}</span>
+      </div>
+    `;
+
+    let dragging = false;
+    let startY = 0;
+    let startVal = val;
+
+    const updateVisual = (nextVal) => {
+      const n = Math.max(0, Math.min(1, (nextVal - def.min) / (def.max - def.min)));
+      el.style.setProperty('--knob-deg', `${Math.round(n * 270)}deg`);
+      el.style.setProperty('--needle-deg', `${Math.round(n * 270 - 135)}deg`);
+      const vEl = el.querySelector('.knob-val');
+      if (vEl) vEl.textContent = def.fmt(nextVal);
+    };
+
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      audio.unlock();
+      dragging = true;
+      startY = e.clientY;
+      startVal = def.get();
+      el.classList.add('dragging');
+      el.setPointerCapture(e.pointerId);
+    });
+
+    el.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dy = startY - e.clientY;
+      const range = def.max - def.min;
+      const raw = startVal + (dy / 130) * range;
+      const stepped = Math.round(raw / def.step) * def.step;
+      const clamped = Math.max(def.min, Math.min(def.max, Number(stepped.toFixed(4))));
+      def.set(clamped);
+      updateVisual(clamped);
+    });
+
+    const endDrag = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      el.classList.remove('dragging');
+      if (e && el.hasPointerCapture?.(e.pointerId)) {
+        el.releasePointerCapture(e.pointerId);
+      }
+    };
+    el.addEventListener('pointerup', endDrag);
+    el.addEventListener('pointercancel', endDrag);
+
+    el.addEventListener('dblclick', () => {
+      def.set(def.def);
+      updateVisual(def.def);
+      showToast(`K${idx + 1} ${def.label} reset`);
+    });
+
+    wrap.appendChild(el);
+  });
+}
+
+function renderChainBar() {
+  const bar = $('chain-bar');
+  const toggleBtn = $('btn-chain-toggle');
+  if (toggleBtn) toggleBtn.classList.toggle('active', Boolean(state.chainEnabled));
+  const stageBtn = $('btn-staged-mutes');
+  if (stageBtn) stageBtn.classList.toggle('active', Boolean(state.stagedMutesMode));
+  if (!bar) return;
+  bar.classList.toggle('hidden', !state.chainEnabled);
+  const slots = $('chain-slots');
+  if (!slots) return;
+  slots.innerHTML = '';
+  const chain = Array.isArray(state.chain) ? state.chain : [];
+  chain.forEach((ptnIdx, pos) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `chain-slot ${pos === sequencer.chainPos && state.chainEnabled ? 'current' : ''}`;
+    btn.textContent = PATTERN_NAMES[ptnIdx] || String(ptnIdx + 1);
+    btn.title = 'Tap to remove from chain';
+    btn.addEventListener('click', () => {
+      if (state.chain.length <= 1) {
+        showToast('Chain needs at least 1 pattern');
+        return;
+      }
+      state.chain.splice(pos, 1);
+      if (sequencer.chainPos >= state.chain.length) sequencer.chainPos = 0;
+      scheduleSave();
+      renderChainBar();
+    });
+    slots.appendChild(btn);
+  });
+}
+
 const sequencer = new Sequencer(
   audio,
   midi,
   () => state,
-  (stepIdx) => updatePlayingStepHighlight(stepIdx)
+  (stepIdx) => updatePlayingStepHighlight(stepIdx),
+  () => {
+    let changed = false;
+    // Commit staged mutes cleanly on loop boundary
+    if (stagedMutes.size > 0) {
+      stagedMutes.forEach((nextMute, tIdx) => {
+        if (state.tracks[tIdx]) state.tracks[tIdx].mute = nextMute;
+      });
+      stagedMutes.clear();
+      changed = true;
+    }
+    // Advance Song / Pattern Chain on loop boundary
+    if (state.chainEnabled && Array.isArray(state.chain) && state.chain.length > 0) {
+      sequencer.chainPos = (sequencer.chainPos + 1) % state.chain.length;
+      const nextPtn = state.chain[sequencer.chainPos];
+      if (typeof nextPtn === 'number' && state.patterns[nextPtn]) {
+        state.currentPattern = nextPtn;
+        const maxPage = Math.max(0, Math.ceil((getCurrentPattern().length || 16) / 16) - 1);
+        if (currentPage > maxPage) currentPage = 0;
+        changed = true;
+      }
+    }
+    if (changed) {
+      window.setTimeout(() => {
+        scheduleSave();
+        renderPatternBar();
+        renderChainBar();
+        renderTrackList();
+        renderPageButtons();
+        renderSeqView();
+        renderMixer();
+      }, 0);
+    }
+  }
 );
 
 const display = new MiniDisplay(
   $('oled-canvas'),
   audio,
   () => state,
-  () => sequencer
+  () => sequencer,
+  () => getKnobDefs(),
+  () => shiftActive
 );
 
 function updatePlayingStepHighlight(stepIdx) {
@@ -198,13 +447,15 @@ function renderTrackList() {
     el.style.setProperty('--tc', track.color);
     if (idx === state.selectedTrack) el.classList.add('selected');
     if (track.mute) el.classList.add('muted');
+    const isStaged = stagedMutes.has(idx);
+    if (isStaged) el.classList.add('staged-mute');
     el.setAttribute('role', 'button');
     el.setAttribute('tabindex', '0');
 
     el.innerHTML = `
       <div class="track-pill-top">
         <span class="track-num">T${idx + 1}${track.isDrum ? ' KIT' : ''}</span>
-        <button type="button" class="track-mute-btn ${track.mute ? 'muted' : ''}" data-mute="${idx}" aria-label="Mute ${track.name}">M</button>
+        <button type="button" class="track-mute-btn ${track.mute ? 'muted' : ''} ${isStaged ? 'staged-mute' : ''}" data-mute="${idx}" aria-label="Mute ${track.name}">${isStaged ? '•' : 'M'}</button>
       </div>
       <div class="track-name">${track.name}</div>
     `;
@@ -213,8 +464,16 @@ function renderTrackList() {
       const muteBtn = e.target.closest('[data-mute]');
       if (muteBtn) {
         e.stopPropagation();
-        track.mute = !track.mute;
-        scheduleSave();
+        if (state.stagedMutesMode && sequencer.isPlaying) {
+          const targetMute = stagedMutes.has(idx) ? !stagedMutes.get(idx) : !track.mute;
+          if (targetMute === track.mute) stagedMutes.delete(idx);
+          else stagedMutes.set(idx, targetMute);
+          showToast(stagedMutes.has(idx) ? `Staged ${track.name} ${targetMute ? 'MUTE' : 'ON'}` : `Canceled stage on ${track.name}`);
+        } else {
+          stagedMutes.delete(idx);
+          track.mute = !track.mute;
+          scheduleSave();
+        }
         renderTrackList();
         renderMixer();
         return;
@@ -225,6 +484,7 @@ function renderTrackList() {
       renderTrackList();
       renderSeqView();
       renderSynthView();
+      renderSkiffKnobs();
       syncKeysModeForTrack();
     });
 
@@ -336,6 +596,7 @@ function renderDrumMatrix(track) {
         cell.style.opacity = String(0.45 + (step.velocity || 0.85) * 0.55);
       }
       if (track.selectedLane === lIdx && idx === selectedStepIdx) cell.classList.add('selected-edit');
+      if (hasStepLocks(step)) cell.classList.add('has-lock');
       if (sequencer.displayStep === idx) cell.classList.add('playing');
 
       let pressTimer = null;
@@ -394,6 +655,7 @@ function renderMelodicGrid(track) {
     if (i % 4 === 0) pad.classList.add('beat-start');
     if (step.active) pad.classList.add('active');
     if (idx === selectedStepIdx) pad.classList.add('selected-edit');
+    if (hasStepLocks(step)) pad.classList.add('has-lock');
     if (sequencer.displayStep === idx) pad.classList.add('playing');
 
     const probTag = step.prob < 100 ? `${step.prob}%` : '';
@@ -469,6 +731,25 @@ function renderStepEditor() {
   document.querySelectorAll('#step-ratchet-btns [data-ratchet]').forEach((btn) => {
     btn.classList.toggle('active', Number(btn.dataset.ratchet) === ratch);
   });
+
+  // Sync Per-Step P-Lock panel
+  const baseP = getTargetSoundParams(track);
+  const locks = step.locks || {};
+  const isLocked = hasStepLocks(step);
+  if ($('plock-badge')) $('plock-badge').classList.toggle('hidden', !isLocked);
+  const setPLockUI = (id, key, defVal, fmt) => {
+    const inp = $(id);
+    const lbl = $(`${id}-val`);
+    if (!inp || !lbl) return;
+    const has = typeof locks[key] === 'number';
+    const v = has ? locks[key] : defVal;
+    inp.value = key === 'tune' ? String(Math.round(v)) : String(Math.round(v * 100));
+    lbl.textContent = has ? fmt(v) : '—';
+  };
+  setPLockUI('plock-filter', 'filter', baseP.filter ?? 0.65, (v) => `${Math.round(v * 100)}%`);
+  setPLockUI('plock-decay', 'decay', baseP.decay ?? 0.45, (v) => `${Math.round(v * 100)}%`);
+  setPLockUI('plock-drive', 'drive', baseP.drive ?? 0.25, (v) => `${Math.round(v * 100)}%`);
+  setPLockUI('plock-tune', 'tune', baseP.tune ?? 0, (v) => `${v >= 0 ? '+' : ''}${Math.round(v)}`);
 
   if (!track.isDrum) {
     const strip = $('step-note-strip');
@@ -1123,6 +1404,11 @@ function renderAll() {
   renderFxView();
   renderMixer();
   renderMidiChannelGrid();
+  applyTheme();
+  if ($('btn-bpm-lock')) $('btn-bpm-lock').classList.toggle('active', Boolean(state.bpmLock));
+  if ($('btn-shift')) $('btn-shift').classList.toggle('active', shiftActive);
+  renderChainBar();
+  renderSkiffKnobs();
   audio.updateFx(state.fx, state.bpm);
 }
 
@@ -1130,7 +1416,97 @@ function renderAll() {
 
 function bindEvents() {
   document.querySelectorAll('.tab-btn').forEach((btn) => {
-    btn.addEventListener('click', () => switchView(btn.dataset.view));
+    btn.addEventListener('click', () => {
+      switchView(btn.dataset.view);
+      renderSkiffKnobs();
+    });
+  });
+
+  // Skiff Hardware Modifier Buttons (SHIFT / BPM LOCK / THEME)
+  $('btn-shift').addEventListener('click', () => {
+    shiftActive = !shiftActive;
+    $('btn-shift').classList.toggle('active', shiftActive);
+    renderSkiffKnobs();
+    showToast(shiftActive ? 'SHIFT ON — K1-K4 secondary layer' : 'SHIFT OFF');
+  });
+
+  $('btn-bpm-lock').addEventListener('click', () => {
+    state.bpmLock = !state.bpmLock;
+    $('btn-bpm-lock').classList.toggle('active', state.bpmLock);
+    scheduleSave();
+    showToast(state.bpmLock ? 'BPM LOCKED' : 'BPM unlocked');
+  });
+
+  $('btn-theme').addEventListener('click', () => {
+    const keys = Object.keys(SKIFF_THEMES);
+    const nextIdx = (keys.indexOf(state.theme) + 1) % keys.length;
+    state.theme = keys[nextIdx];
+    applyTheme();
+    scheduleSave();
+    showToast(`Theme: ${SKIFF_THEMES[state.theme].label}`);
+  });
+
+  // Song / Pattern Chain & Staged Mutes
+  $('btn-chain-toggle').addEventListener('click', () => {
+    state.chainEnabled = !state.chainEnabled;
+    if (state.chainEnabled) sequencer.chainPos = 0;
+    scheduleSave();
+    renderChainBar();
+    showToast(state.chainEnabled ? 'SONG CHAIN ON' : 'SONG CHAIN OFF');
+  });
+
+  $('btn-chain-add').addEventListener('click', () => {
+    if (!Array.isArray(state.chain)) state.chain = [];
+    if (state.chain.length >= 16) {
+      showToast('Max 16 chain slots');
+      return;
+    }
+    state.chain.push(state.currentPattern);
+    scheduleSave();
+    renderChainBar();
+  });
+
+  $('btn-chain-clr').addEventListener('click', () => {
+    state.chain = [state.currentPattern];
+    sequencer.chainPos = 0;
+    scheduleSave();
+    renderChainBar();
+    showToast('Chain reset to current pattern');
+  });
+
+  $('btn-staged-mutes').addEventListener('click', () => {
+    state.stagedMutesMode = !state.stagedMutesMode;
+    if (!state.stagedMutesMode) stagedMutes.clear();
+    scheduleSave();
+    renderChainBar();
+    renderTrackList();
+    showToast(state.stagedMutesMode ? 'STAGED MUTES ON (applies next bar)' : 'IMMEDIATE MUTES');
+  });
+
+  // Per-Step P-Lock controls
+  const bindPLockSlider = (id, key, scale = 100) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener('input', (e) => {
+      const { step } = getActiveStepRef();
+      if (!step.locks || typeof step.locks !== 'object') step.locks = {};
+      step.locks[key] = scale === 1 ? Number(e.target.value) : Number(e.target.value) / scale;
+      scheduleSave();
+      renderStepEditor();
+      if (getSelectedTrack().isDrum) renderDrumMatrix(getSelectedTrack());
+      else renderMelodicGrid(getSelectedTrack());
+    });
+  };
+  bindPLockSlider('plock-filter', 'filter', 100);
+  bindPLockSlider('plock-decay', 'decay', 100);
+  bindPLockSlider('plock-drive', 'drive', 100);
+  bindPLockSlider('plock-tune', 'tune', 1);
+  $('btn-plock-clear').addEventListener('click', () => {
+    const { step } = getActiveStepRef();
+    delete step.locks;
+    scheduleSave();
+    renderSeqView();
+    showToast('Step P-Locks cleared');
   });
 
   $('btn-play').addEventListener('click', () => {
@@ -1147,6 +1523,10 @@ function bindEvents() {
   });
 
   const setBpm = (val) => {
+    if (state.bpmLock) {
+      showToast('BPM is LOCKED');
+      return;
+    }
     state.bpm = Math.max(40, Math.min(240, Math.round(val)));
     $('bpm-val').textContent = String(state.bpm);
     audio.updateFx(state.fx, state.bpm);
@@ -1506,6 +1886,59 @@ function bindEvents() {
     midi.outputId = e.target.value;
     state.midi.outputId = midi.outputId;
     scheduleSave();
+  });
+
+  // Patch Export / Import & SysEx (.syx) Send
+  $('btn-export-patch').addEventListener('click', () => {
+    const track = getSelectedTrack();
+    const blob = new Blob([JSON.stringify({ type: 'stepbox-patch', version: 2, track }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `stepbox-patch-t${track.id + 1}-${(track.presetName || track.name).toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${track.name} patch`);
+  });
+
+  $('input-import-patch').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      const src = data.track || data;
+      const track = getSelectedTrack();
+      if (src.isDrum && track.isDrum && Array.isArray(src.lanes)) {
+        track.lanes = src.lanes;
+        track.presetName = src.presetName || 'IMPORT';
+      } else if (!src.isDrum && !track.isDrum) {
+        ['engine', 'presetName', 'tune', 'decay', 'filter', 'drive', 'reverb', 'delay', 'level', 'pan'].forEach((k) => {
+          if (src[k] !== undefined) track[k] = src[k];
+        });
+      } else {
+        throw new Error('Patch type does not match selected track.');
+      }
+      scheduleSave();
+      renderSynthView();
+      renderSkiffKnobs();
+      showToast(`Imported patch into ${track.name}`);
+    } catch (err) {
+      showToast(err.message || 'Patch import failed');
+    }
+    e.target.value = '';
+  });
+
+  $('input-import-syx').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const ok = midi.sendSysEx(bytes);
+      showToast(ok ? `Sent ${bytes.length}B SysEx to MIDI out` : 'Connect Web MIDI (with SysEx permission) to send .syx');
+    } catch (_) {
+      showToast('Failed to read .syx file');
+    }
+    e.target.value = '';
   });
 
   // Storage

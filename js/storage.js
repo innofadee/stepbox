@@ -2,6 +2,15 @@ import { createDemoProject } from './data.js';
 
 const STORAGE_KEY = 'stepbox_project_v2';
 
+function normalizeProject(parsed) {
+  if (!parsed.theme) parsed.theme = 'crypt';
+  if (typeof parsed.bpmLock !== 'boolean') parsed.bpmLock = false;
+  if (typeof parsed.chainEnabled !== 'boolean') parsed.chainEnabled = false;
+  if (!Array.isArray(parsed.chain) || !parsed.chain.length) parsed.chain = [0, 0, 1, 0];
+  if (typeof parsed.stagedMutesMode !== 'boolean') parsed.stagedMutesMode = false;
+  return parsed;
+}
+
 export function loadProject() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -16,7 +25,7 @@ export function loadProject() {
     ) {
       return createDemoProject();
     }
-    return parsed;
+    return normalizeProject(parsed);
   } catch (_) {
     return createDemoProject();
   }
@@ -54,5 +63,5 @@ export function parseProjectJson(text) {
   ) {
     throw new Error('Invalid StepBox v2 project file.');
   }
-  return parsed;
+  return normalizeProject(parsed);
 }

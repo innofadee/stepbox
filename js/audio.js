@@ -646,26 +646,36 @@ export class AudioEngine {
     const decay = 0.12 + track.decay * 0.95;
     const carrier = this.ctx.createOscillator();
     const mod = this.ctx.createOscillator();
+    const mod2 = this.ctx.createOscillator();
     const modGain = this.ctx.createGain();
+    const mod2Gain = this.ctx.createGain();
     const filter = this.ctx.createBiquadFilter();
     const env = this.ctx.createGain();
-    const ratio = track.drive > 0.7 ? 3.01 : track.drive > 0.4 ? 2 : 1.5;
-    carrier.type = 'sine'; mod.type = 'sine';
+    const ratio = track.drive > 0.72 ? 3.5 : track.drive > 0.45 ? 2.0 : track.drive > 0.2 ? 1.5 : 1.0;
+    const ratio2 = track.filter > 0.6 ? 5.02 : 4.01;
+    carrier.type = 'sine'; mod.type = 'sine'; mod2.type = 'sine';
     carrier.frequency.setValueAtTime(freq, t);
     mod.frequency.setValueAtTime(freq * ratio, t);
-    const modDepth = freq * (0.35 + track.drive * 4.2);
+    mod2.frequency.setValueAtTime(freq * ratio2, t);
+    const modDepth = freq * (0.4 + track.drive * 4.5);
     modGain.gain.setValueAtTime(modDepth, t);
-    modGain.gain.exponentialRampToValueAtTime(Math.max(1, modDepth * 0.1), t + decay * 0.72);
+    modGain.gain.exponentialRampToValueAtTime(Math.max(1, modDepth * 0.08), t + decay * 0.72);
+    // Transient FM-1 metallic attack operator
+    const mod2Depth = freq * (0.15 + track.filter * 1.8) * (0.4 + vel * 0.6);
+    mod2Gain.gain.setValueAtTime(mod2Depth, t);
+    mod2Gain.gain.exponentialRampToValueAtTime(1, t + Math.min(0.18, decay * 0.28));
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(420 + track.filter * 6400, t);
+    filter.frequency.setValueAtTime(480 + track.filter * 7200, t);
+    filter.Q.value = 0.9 + track.drive * 2.4;
     env.gain.setValueAtTime(0.001, t);
-    env.gain.linearRampToValueAtTime(0.6, t + 0.005);
+    env.gain.linearRampToValueAtTime(0.62, t + 0.004);
     env.gain.exponentialRampToValueAtTime(0.001, t + decay);
+    mod2.connect(mod2Gain); mod2Gain.connect(mod.frequency);
     mod.connect(modGain); modGain.connect(carrier.frequency);
     carrier.connect(filter); filter.connect(env);
     this._connectOutput(env, track.id, track, vel, t);
-    carrier.start(t); mod.start(t);
-    carrier.stop(t + decay + 0.06); mod.stop(t + decay + 0.06);
+    carrier.start(t); mod.start(t); mod2.start(t);
+    carrier.stop(t + decay + 0.06); mod.stop(t + decay + 0.06); mod2.stop(t + decay + 0.06);
   }
 
   _playPad(track, freq, vel, t) {

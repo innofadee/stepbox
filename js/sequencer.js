@@ -20,15 +20,17 @@ function buildArpNotes(baseNote, arp, scale) {
 }
 
 export class Sequencer {
-  constructor(audio, midi, getState, onStepUI) {
+  constructor(audio, midi, getState, onStepUI, onBoundary = null) {
     this.audio = audio;
     this.midi = midi;
     this.getState = getState;
     this.onStepUI = onStepUI;
+    this.onBoundary = onBoundary;
 
     this.isPlaying = false;
     this.currentStep = 0;
     this.displayStep = -1;
+    this.chainPos = 0;
     this.nextNoteTime = 0;
     this.timerId = null;
     this.lookaheadMs = 25;
@@ -43,6 +45,14 @@ export class Sequencer {
     this.audio.unlock();
     this.isPlaying = true;
     this.currentStep = 0;
+    const state = this.getState();
+    if (state.chainEnabled && Array.isArray(state.chain) && state.chain.length > 0) {
+      this.chainPos = 0;
+      const firstPtn = state.chain[0];
+      if (typeof firstPtn === 'number' && state.patterns[firstPtn]) {
+        state.currentPattern = firstPtn;
+      }
+    }
     this.nextNoteTime = this.audio.currentTime + 0.04;
     this.uiQueue = [];
     this.midi.sendStart();
@@ -128,13 +138,21 @@ export class Sequencer {
           const baseVel = typeof step.velocity === 'number' ? step.velocity : 0.85;
           const ratch = Math.max(1, Math.min(4, step.ratchet || 1));
           const subDur = stepDur / ratch;
+          const hasLocks = step.locks && typeof step.locks === 'object';
+          const lockedTrack = hasLocks
+            ? {
+                ...track,
+                lanes: track.lanes.map((ln, idx) => (idx === lIdx ? { ...ln, ...step.locks } : ln))
+              }
+            : track;
+          const laneTune = hasLocks && typeof step.locks.tune === 'number' ? step.locks.tune : (lane.tune || 0);
           for (let r = 0; r < ratch; r++) {
             const subVel = velJitter(r === 0 ? baseVel : baseVel * Math.max(0.45, 0.88 - r * 0.12));
             const subTime = Math.max(this.audio.currentTime, time + r * subDur + jitter());
-            this.audio.triggerDrum(track, lIdx, subVel, subTime);
+            this.audio.triggerDrum(lockedTrack, lIdx, subVel, subTime);
             if (this.midi.enabled && track.midiEnabled) {
               window.setTimeout(() => {
-                this.midi.sendNote(track.midiChannel, lane.note + (lane.tune || 0), subVel, 80);
+                this.midi.sendNote(track.midiChannel, lane.note + laneTune, subVel, 80);
               }, Math.max(0, delayMs + r * subDur * 1000));
             }
           }
@@ -148,6 +166,9 @@ export class Sequencer {
 
       const note = typeof step.note === 'number' ? step.note : track.defaultNote;
       const baseVel = typeof step.velocity === 'number' ? step.velocity : 0.85;
+      const lockedTrack = (step.locks && typeof step.locks === 'object')
+        ? { ...track, ...step.locks }
+        : track;
 
       if (track.arp && track.arp.enabled) {
         const seqNotes = buildArpNotes(note, track.arp, state.scale);
@@ -157,10 +178,10 @@ export class Sequencer {
           const arpNote = seqNotes[r % seqNotes.length];
           const subVel = velJitter(r === 0 ? baseVel : baseVel * 0.78);
           const subTime = Math.max(this.audio.currentTime, time + r * subDur + jitter());
-          this.audio.trigger(track, arpNote, subVel, subTime);
+          this.audio.trigger(lockedTrack, arpNote, subVel, subTime);
           if (this.midi.enabled && track.midiEnabled) {
             window.setTimeout(() => {
-              this.midi.sendNote(track.midiChannel, arpNote + (track.tune || 0), subVel, 90);
+              this.midi.sendNote(track.midiChannel, arpNote + (lockedTrack.tune || 0), subVel, 90);
             }, Math.max(0, delayMs + r * subDur * 1000));
           }
         }
@@ -172,10 +193,10 @@ export class Sequencer {
       for (let r = 0; r < ratch; r++) {
         const subVel = velJitter(r === 0 ? baseVel : baseVel * Math.max(0.5, 0.88 - r * 0.12));
         const subTime = Math.max(this.audio.currentTime, time + r * subDur + jitter());
-        this.audio.trigger(track, note, subVel, subTime);
+        this.audio.trigger(lockedTrack, note, subVel, subTime);
         if (this.midi.enabled && track.midiEnabled) {
           window.setTimeout(() => {
-            this.midi.sendNote(track.midiChannel, note + (track.tune || 0), subVel, 100);
+            this.midi.sendNote(track.midiChannel, note + (lockedTrack.tune || 0), subVel, 100);
           }, Math.max(0, delayMs + r * subDur * 1000));
         }
       }
@@ -191,7 +212,12 @@ export class Sequencer {
     const isEven = this.currentStep % 2 === 0;
     const dur = isEven ? sixteenth * (1 + swingAmt * 0.5) : sixteenth * (1 - swingAmt * 0.5);
     this.nextNoteTime += dur;
-    this.currentStep = (this.currentStep + 1) % (pattern.length || 16);
+    const len = pattern.length || 16;
+    const nextStep = (this.currentStep + 1) % len;
+    this.currentStep = nextStep;
+    if (nextStep === 0 && typeof this.onBoundary === 'function') {
+      this.onBoundary(this.nextNoteTime);
+    }
   }
 
   _startRafLoop() {

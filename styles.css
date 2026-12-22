@@ -1461,3 +1461,335 @@ input[type="range"]::-moz-range-thumb {
     grid-template-columns: repeat(6, 1fr);
   }
 }
+
+/* ============================================
+   SKIFF HARDWARE THEMES & DECK OVERRIDES
+   ============================================ */
+:root[data-theme="crypt"] {
+  --bg: #0c0e12;
+  --panel: #14171e;
+  --panel-2: #1c212b;
+  --panel-3: #242b37;
+  --border: #2a3140;
+  --text: #eef2f7;
+  --muted: #8b95a7;
+  --accent: #f59e0b;
+  --accent-soft: rgba(245, 158, 11, 0.16);
+}
+
+:root[data-theme="neon"] {
+  --bg: #080816;
+  --panel: #101028;
+  --panel-2: #18183b;
+  --panel-3: #222250;
+  --border: #312e6b;
+  --text: #f0f9ff;
+  --muted: #8b93d8;
+  --accent: #22d3ee;
+  --accent-soft: rgba(34, 211, 238, 0.16);
+}
+
+:root[data-theme="quark"] {
+  --bg: #0a0d09;
+  --panel: #121710;
+  --panel-2: #1a2117;
+  --panel-3: #232d1f;
+  --border: #303d2a;
+  --text: #ecfccb;
+  --muted: #8aa379;
+  --accent: #a3e635;
+  --accent-soft: rgba(163, 230, 53, 0.16);
+}
+
+.btn-hw-mod {
+  cursor: pointer;
+  background: var(--panel-2);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+
+.btn-hw-mod.active {
+  color: #0e1014;
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 10px var(--accent-soft);
+}
+
+.btn-hw-mod#btn-shift.active {
+  background: #fbbf24;
+  border-color: #fbbf24;
+  color: #111;
+}
+
+.btn-hw-mod#btn-bpm-lock.active {
+  background: #fb7185;
+  border-color: #fb7185;
+  color: #111;
+}
+
+/* Skiff Hardware Deck (OLED + K1-K4 Encoders) */
+.skiff-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px 10px;
+  background: linear-gradient(180deg, var(--panel) 0%, var(--bg) 100%);
+  border-bottom: 1px solid var(--border);
+}
+
+.skiff-knobs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.skiff-knob {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: ns-resize;
+  touch-action: none;
+  transition: border-color 0.14s, background 0.14s;
+}
+
+.skiff-knob:hover,
+.skiff-knob.dragging {
+  border-color: var(--track-color, var(--accent));
+  background: var(--panel-2);
+}
+
+.skiff-knob.shift-mode {
+  border-color: rgba(251, 191, 36, 0.55);
+}
+
+.knob-dial {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background:
+    conic-gradient(
+      from 225deg,
+      var(--knob-color, var(--accent)) 0deg,
+      var(--knob-color, var(--accent)) var(--knob-deg, 135deg),
+      var(--panel-3) var(--knob-deg, 135deg),
+      var(--panel-3) 270deg,
+      transparent 270deg
+    );
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+.knob-dial::after {
+  content: '';
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #2a3140, #11151d 75%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.knob-needle {
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  width: 2px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--knob-color, var(--accent));
+  transform-origin: 50% 12px;
+  transform: translateX(-50%) rotate(var(--needle-deg, 0deg));
+  z-index: 2;
+}
+
+.knob-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.knob-id {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: var(--knob-color, var(--accent));
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.knob-val {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.1;
+}
+
+/* Song / Pattern Chain Bar */
+.chain-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+  overflow-x: auto;
+}
+
+.chain-slots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+
+.chain-slot {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  font-weight: 800;
+  min-width: 26px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0 6px;
+}
+
+.chain-slot.current {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #0e1014;
+  box-shadow: 0 0 8px var(--accent-soft);
+}
+
+/* Staged Mute Pulse */
+@keyframes stagedPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.track-pill.staged-mute {
+  outline: 1px dashed #fbbf24;
+  animation: stagedPulse 0.8s ease-in-out infinite;
+}
+
+.track-mute-btn.staged-mute {
+  background: rgba(251, 191, 36, 0.25) !important;
+  color: #fbbf24 !important;
+  border-color: #fbbf24 !important;
+  animation: stagedPulse 0.8s ease-in-out infinite;
+}
+
+/* Per-Step P-Lock Panel */
+.plock-panel {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+.plock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.plock-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.6rem;
+  font-weight: 800;
+  background: rgba(45, 212, 191, 0.2);
+  color: #2dd4bf;
+  border: 1px solid rgba(45, 212, 191, 0.5);
+}
+
+.plock-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* P-Lock dot indicator on step pads & drum cells */
+.step-pad.has-lock,
+.drum-step-cell.has-lock {
+  box-shadow: inset 0 0 0 1.5px #2dd4bf;
+}
+
+.step-pad.has-lock::after,
+.drum-step-cell.has-lock::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #2dd4bf;
+  box-shadow: 0 0 6px rgba(45, 212, 191, 0.85);
+}
+
+.step-pad,
+.drum-step-cell {
+  position: relative;
+}
+
+@media (min-width: 720px) {
+  .skiff-deck {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+  }
+  .skiff-deck .oled-bezel {
+    flex: 1.05;
+    max-width: 440px;
+  }
+  .skiff-knobs {
+    flex: 1;
+    margin: 0;
+  }
+  .plock-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 460px) {
+  .skiff-knob {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 3px;
+    padding: 5px 4px;
+  }
+  .knob-dial {
+    width: 30px;
+    height: 30px;
+  }
+  .knob-dial::after {
+    width: 21px;
+    height: 21px;
+  }
+  .knob-needle {
+    height: 8px;
+    transform-origin: 50% 10px;
+  }
+}
