@@ -56,7 +56,7 @@ export async function deleteSampleRecord(id) {
   });
 }
 
-export function drawWaveformPreview(canvas, buffer, startNorm = 0, endNorm = 1, accent = '#7cff5b') {
+export function drawWaveformPreview(canvas, buffer, startNorm = 0, endNorm = 1, accent = '#7cff5b', gainMult = 1) {
   if (!canvas) return;
   const rect = canvas.getBoundingClientRect();
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -117,8 +117,8 @@ export function drawWaveformPreview(canvas, buffer, startNorm = 0, endNorm = 1, 
       if (v < min) min = v;
       if (v > max) max = v;
     }
-    const y1 = mid + min * (mid - 4);
-    const y2 = mid + max * (mid - 4);
+    const y1 = mid + Math.max(-1, Math.min(1, min * gainMult)) * (mid - 4);
+    const y2 = mid + Math.max(-1, Math.min(1, max * gainMult)) * (mid - 4);
     const inRange = x >= sx && x <= ex;
     ctx.strokeStyle = inRange ? accent : 'rgba(255, 255, 255, 0.22)';
     ctx.beginPath();

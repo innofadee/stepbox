@@ -10,9 +10,9 @@
   <meta name="description" content="A zero-build 6-track PWA groovebox inspired by Skiff firmware on the M-VAVE FM-1." />
   <title>StepBox — Skiff / FM-1 Groovebox</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
-  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=2" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=2" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=2" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div class="splash-rule"></div>
       <div class="splash-meta">
         <span class="splash-by">by innofadee</span>
-        <span class="splash-ver">v1.1.0</span>
+        <span class="splash-ver">v1.2.0</span>
       </div>
     </div>
   </div>
@@ -66,7 +66,7 @@
           <rect x="7" y="21" width="18" height="3" rx="1.5" class="logo-pad-a"/>
         </svg>
         <span class="brand-name">STEPBOX</span>
-        <span class="brand-sub">v1.1.0</span>
+        <span class="brand-sub">v1.2.0</span>
       </div>
 
       <div class="transport-controls">
@@ -95,6 +95,7 @@
         <button id="btn-deck-toggle" class="status-pill btn-hw-mod active" type="button" title="Show or hide OLED &amp; K1-K4 deck">DECK</button>
         <button id="btn-bpm-lock" class="status-pill btn-hw-mod" type="button" title="Lock BPM to prevent accidental tempo changes">LOCK</button>
         <button id="btn-theme" class="status-pill btn-hw-mod" type="button" title="Cycle EVA theme (EVA-01 / EVA-02 / EVA-00)">EVA-01</button>
+        <button id="btn-cheatsheet" class="status-pill btn-hw-mod" type="button" title="Short-forms cheat sheet">?</button>
         <span id="save-status" class="status-pill save-pill">SAVED</span>
         <button id="midi-pill" class="status-pill status-midi" type="button">MIDI</button>
       </div>
@@ -391,6 +392,10 @@
                 <label for="sample-end">END <span id="sample-end-val">100%</span></label>
                 <input id="sample-end" type="range" min="5" max="100" value="100" />
               </div>
+              <div class="knob-row">
+                <label for="sample-gain">GAIN <span id="sample-gain-val">100%</span></label>
+                <input id="sample-gain" type="range" min="10" max="300" step="5" value="100" />
+              </div>
               <button id="btn-sample-loop" class="btn-chip" type="button">LOOP: OFF</button>
             </div>
           </div>
@@ -484,6 +489,18 @@
 
           <div id="perf-fx-grid" class="perf-fx-grid"></div>
 
+          <div class="card fx-xy-card">
+            <div class="card-head-row">
+              <h3 class="sub-title" style="margin:0;">XY TOUCH PAD</h3>
+              <span id="fx-xy-readout" class="strip-label">REV 28% · DLY 24%</span>
+            </div>
+            <div id="fx-xy-pad" class="fx-xy-pad" role="application" aria-label="XY Touch Pad for Reverb and Delay">
+              <div id="fx-xy-dot" class="fx-xy-dot"></div>
+              <span class="fx-xy-lbl fx-xy-lbl-x">REVERB →</span>
+              <span class="fx-xy-lbl fx-xy-lbl-y">↑ DELAY</span>
+            </div>
+          </div>
+
           <div class="fx-cards">
             <div class="card">
               <div class="card-head-row">
@@ -576,36 +593,42 @@
               <div id="install-hint" class="install-hint hidden">
                 <button id="btn-install-pwa" class="btn-chip btn-accent" type="button">INSTALL APP</button>
               </div>
-              <p class="card-note" style="margin-top:6px;">StepBox <strong>v1.1.0</strong> · by <strong>innofadee</strong></p>
+              <p class="card-note" style="margin-top:6px;">StepBox <strong>v1.2.0</strong> · by <strong>innofadee</strong></p>
             </div>
           </div>
         </section>
       </div>
     </main>
 
-    <!-- Bottom Tab Navigation (6 tabs) -->
-    <nav class="tab-bar tab-bar-6" aria-label="Views">
-      <button class="tab-btn active" data-view="seq" type="button">
+    <!-- Bottom Tab Navigation (6 tabs grouped by 4-stage workflow) -->
+    <nav class="tab-bar tab-bar-6 workflow-tabs" aria-label="Views">
+      <button class="tab-btn wf-s1 wf-end" data-view="synth" type="button">
+        <span class="wf-stage">1</span>
+        <span class="tab-icon">∿</span>
+        <span class="tab-label">SOUND</span>
+      </button>
+      <button class="tab-btn active wf-s2" data-view="seq" type="button">
+        <span class="wf-stage">2</span>
         <span class="tab-icon">▦</span>
         <span class="tab-label">SEQ</span>
       </button>
-      <button class="tab-btn" data-view="synth" type="button">
-        <span class="tab-icon">∿</span>
-        <span class="tab-label">SYNTH</span>
-      </button>
-      <button class="tab-btn" data-view="keys" type="button">
+      <button class="tab-btn wf-s2 wf-end" data-view="keys" type="button">
+        <span class="wf-stage">&nbsp;</span>
         <span class="tab-icon">♫</span>
         <span class="tab-label">KEYS</span>
       </button>
-      <button class="tab-btn" data-view="fx" type="button">
+      <button class="tab-btn wf-s3" data-view="fx" type="button">
+        <span class="wf-stage">3</span>
         <span class="tab-icon">✦</span>
         <span class="tab-label">FX</span>
       </button>
-      <button class="tab-btn" data-view="mix" type="button">
+      <button class="tab-btn wf-s3 wf-end" data-view="mix" type="button">
+        <span class="wf-stage">&nbsp;</span>
         <span class="tab-icon">≡</span>
         <span class="tab-label">MIX</span>
       </button>
-      <button class="tab-btn" data-view="midi" type="button">
+      <button class="tab-btn wf-s4" data-view="midi" type="button">
+        <span class="wf-stage">4</span>
         <span class="tab-icon">◎</span>
         <span class="tab-label">MIDI</span>
       </button>
@@ -618,7 +641,52 @@
         <span id="preset-picker-title" class="panel-title">CHOOSE SOUND</span>
         <button id="btn-preset-picker-close" class="btn-chip" type="button">DONE</button>
       </div>
+      <p id="preset-picker-hint" class="hint-text">Tap once to preview · Tap again to confirm</p>
       <div id="preset-picker-list" class="preset-grid modal-list"></div>
+    </div>
+  </div>
+  <div id="cheatsheet-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Short-forms cheat sheet">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <span class="panel-title">SHORT FORMS CHEAT SHEET</span>
+        <button id="btn-cheatsheet-close" class="btn-chip" type="button">DONE</button>
+      </div>
+      <div class="cheatsheet-body">
+        <div class="cs-group">
+          <div class="cs-title">TRANSPORT &amp; PATTERN</div>
+          <div class="cs-row"><code>PTN</code><span>Pattern slot（A–H 樂段）</span></div>
+          <div class="cs-row"><code>16–64 ST</code><span>Steps per pattern（每段拍格數）</span></div>
+          <div class="cs-row"><code>P1–P4</code><span>Step page（第 1–4 頁，每頁 16 格）</span></div>
+          <div class="cs-row"><code>CHAIN</code><span>Song mode（串聯播放多個 Pattern）</span></div>
+          <div class="cs-row"><code>STAGE</code><span>Staged Mute（下一小節先正式靜音）</span></div>
+          <div class="cs-row"><code>SWG / HUM</code><span>Swing 搖擺 / Humanize 人性化微偏</span></div>
+        </div>
+        <div class="cs-group">
+          <div class="cs-title">SEQUENCER (SEQ)</div>
+          <div class="cs-row"><code>VEL</code><span>Velocity（力度 / 音量）</span></div>
+          <div class="cs-row"><code>PROB</code><span>Probability（觸發機率 %）</span></div>
+          <div class="cs-row"><code>LEN</code><span>Gate length（音符持續格數）</span></div>
+          <div class="cs-row"><code>RATCH</code><span>Ratchet（單格連打 1x–4x）</span></div>
+          <div class="cs-row"><code>P-LOCK</code><span>Parameter Lock（單格獨立參數覆蓋）</span></div>
+          <div class="cs-row"><code>ARP</code><span>Arpeggiator（和弦自動拆成琶音）</span></div>
+        </div>
+        <div class="cs-group">
+          <div class="cs-title">SOUND &amp; ENGINES</div>
+          <div class="cs-row"><code>ADSR</code><span>Attack 起音 · Decay 衰減 · Sustain 持續 · Release 尾音</span></div>
+          <div class="cs-row"><code>FLT / DCY / DRV</code><span>Filter 濾波亮度 · Decay · Drive 失真/調變</span></div>
+          <div class="cs-row"><code>BD / SD / CP</code><span>Kick 底鼓 · Snare 軍鼓 · Clap 拍手</span></div>
+          <div class="cs-row"><code>CH / OH / PC</code><span>Closed Hat · Open Hat · Percussion</span></div>
+          <div class="cs-row"><code>EXP / IMP</code><span>Export / Import 單軌音色 Patch</span></div>
+        </div>
+        <div class="cs-group">
+          <div class="cs-title">FX &amp; MIDI</div>
+          <div class="cs-row"><code>REV / DLY</code><span>Reverb 殘響 / Delay 延遲混音</span></div>
+          <div class="cs-row"><code>D.FB / R.DCY</code><span>Delay Feedback / Reverb Decay</span></div>
+          <div class="cs-row"><code>MSTR / VNYL</code><span>Master 總音量 / Vinyl 黑膠雜音</span></div>
+          <div class="cs-row"><code>SYX</code><span>MIDI SysEx 韌體／音色檔</span></div>
+          <div class="cs-row"><code>K1–K4 / SHIFT</code><span>快捷旋鈕 / 切換第二層參數</span></div>
+        </div>
+      </div>
     </div>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

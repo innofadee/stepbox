@@ -87,6 +87,32 @@ export const DRUM_KITS = [
       { tune: -2, decay: 0.68, filter: 0.76, drive: 0.6, level: 0.56, pan: 0.26, reverb: 0.42, delay: 0.28 },
       { tune: -5, decay: 0.36, filter: 0.68, drive: 0.88, level: 0.72, pan: -0.26, reverb: 0.46, delay: 0.36 }
     ]
+  },
+  {
+    id: 'dnb-break',
+    name: 'DnB Break',
+    desc: 'Snappy fast snare, crisp rolling hats, tight kick',
+    lanes: [
+      { tune: 3, decay: 0.24, filter: 0.8, drive: 0.62, level: 0.94, pan: 0, reverb: 0.06, delay: 0.0 },
+      { tune: 5, decay: 0.19, filter: 0.86, drive: 0.54, level: 0.84, pan: 0, reverb: 0.22, delay: 0.06 },
+      { tune: 4, decay: 0.22, filter: 0.84, drive: 0.48, level: 0.72, pan: -0.08, reverb: 0.24, delay: 0.1 },
+      { tune: 3, decay: 0.05, filter: 0.95, drive: 0.3, level: 0.6, pan: 0.18, reverb: 0.1, delay: 0.18 },
+      { tune: 2, decay: 0.28, filter: 0.9, drive: 0.24, level: 0.52, pan: 0.22, reverb: 0.16, delay: 0.22 },
+      { tune: 6, decay: 0.12, filter: 0.84, drive: 0.58, level: 0.64, pan: -0.22, reverb: 0.18, delay: 0.28 }
+    ]
+  },
+  {
+    id: 'dub-deep',
+    name: 'Dub Deep',
+    desc: 'Spacious sub kick, echoey rim & misty hats',
+    lanes: [
+      { tune: -5, decay: 0.66, filter: 0.28, drive: 0.32, level: 0.96, pan: 0, reverb: 0.14, delay: 0.12 },
+      { tune: -1, decay: 0.32, filter: 0.52, drive: 0.35, level: 0.74, pan: 0, reverb: 0.48, delay: 0.42 },
+      { tune: 0, decay: 0.36, filter: 0.58, drive: 0.38, level: 0.68, pan: -0.15, reverb: 0.56, delay: 0.48 },
+      { tune: 1, decay: 0.09, filter: 0.62, drive: 0.18, level: 0.5, pan: 0.18, reverb: 0.32, delay: 0.36 },
+      { tune: 0, decay: 0.46, filter: 0.64, drive: 0.18, level: 0.48, pan: 0.24, reverb: 0.42, delay: 0.44 },
+      { tune: -2, decay: 0.24, filter: 0.5, drive: 0.4, level: 0.64, pan: -0.24, reverb: 0.52, delay: 0.56 }
+    ]
   }
 ];
 
@@ -139,7 +165,21 @@ export const SYNTH_PRESETS = [
   { id: 'lofi-vhs', cat: 'lofi', engine: 'lofi', name: 'VHS Keys', note: 60, tune: 0, decay: 0.52, filter: 0.38, drive: 0.46, reverb: 0.44, delay: 0.28, level: 0.68 },
   { id: 'lofi-organ', cat: 'lofi', engine: 'lofi', name: 'Crackle Org', note: 57, tune: 0, decay: 0.64, filter: 0.46, drive: 0.58, reverb: 0.4, delay: 0.22, level: 0.6 },
   { id: 'lofi-musicbox', cat: 'lofi', engine: 'lofi', name: 'Music Box', note: 76, tune: 0, decay: 0.44, filter: 0.62, drive: 0.26, reverb: 0.58, delay: 0.4, level: 0.62 },
-  { id: 'lofi-wobble', cat: 'lofi', engine: 'lofi', name: 'Wobbly Sine', note: 64, tune: 0, decay: 0.58, filter: 0.32, drive: 0.36, reverb: 0.48, delay: 0.32, level: 0.66 }
+  { id: 'lofi-wobble', cat: 'lofi', engine: 'lofi', name: 'Wobbly Sine', note: 64, tune: 0, decay: 0.58, filter: 0.32, drive: 0.36, reverb: 0.48, delay: 0.32, level: 0.66 },
+
+  // EXTRA DEFAULTS (2 per engine)
+  { id: 'bass-reese', cat: 'bass', engine: 'bass', name: 'Dark Reese', note: 38, tune: 0, decay: 0.78, filter: 0.44, drive: 0.76, reverb: 0.14, delay: 0.1, level: 0.8 },
+  { id: 'bass-plucksub', cat: 'bass', engine: 'bass', name: 'House Bass', note: 41, tune: 0, decay: 0.24, filter: 0.56, drive: 0.38, reverb: 0.08, delay: 0.14, level: 0.84 },
+  { id: 'fm-brass', cat: 'fm', engine: 'fm', name: 'FM Brass', note: 57, tune: 0, decay: 0.48, filter: 0.68, drive: 0.62, reverb: 0.34, delay: 0.24, level: 0.68 },
+  { id: 'fm-gong', cat: 'fm', engine: 'fm', name: 'EVA Gong', note: 48, tune: 0, decay: 0.94, filter: 0.76, drive: 0.88, reverb: 0.68, delay: 0.44, level: 0.6 },
+  { id: 'pad-nerv', cat: 'pad', engine: 'pad', name: 'NERV Atrium', note: 50, tune: 0, decay: 0.92, filter: 0.42, drive: 0.32, reverb: 0.74, delay: 0.42, level: 0.52 },
+  { id: 'pad-aurora', cat: 'pad', engine: 'pad', name: 'Aurora Air', note: 64, tune: 0, decay: 0.86, filter: 0.82, drive: 0.14, reverb: 0.76, delay: 0.38, level: 0.48 },
+  { id: 'lead-siren', cat: 'lead', engine: 'lead', name: 'Sync Siren', note: 72, tune: 0, decay: 0.54, filter: 0.88, drive: 0.84, reverb: 0.38, delay: 0.46, level: 0.58 },
+  { id: 'lead-warm', cat: 'lead', engine: 'lead', name: 'Warm Solo', note: 67, tune: 0, decay: 0.52, filter: 0.52, drive: 0.2, reverb: 0.36, delay: 0.32, level: 0.62 },
+  { id: 'pluck-harp', cat: 'pluck', engine: 'pluck', name: 'Neon Harp', note: 69, tune: 0, decay: 0.44, filter: 0.84, drive: 0.24, reverb: 0.52, delay: 0.48, level: 0.66 },
+  { id: 'pluck-wood', cat: 'pluck', engine: 'pluck', name: 'Wood Block', note: 62, tune: 0, decay: 0.16, filter: 0.46, drive: 0.34, reverb: 0.22, delay: 0.28, level: 0.72 },
+  { id: 'lofi-cassette', cat: 'lofi', engine: 'lofi', name: 'Cassette Pad', note: 55, tune: 0, decay: 0.84, filter: 0.28, drive: 0.48, reverb: 0.62, delay: 0.36, level: 0.6 },
+  { id: 'lofi-rhodes', cat: 'lofi', engine: 'lofi', name: 'Dusty EP', note: 60, tune: 0, decay: 0.6, filter: 0.44, drive: 0.3, reverb: 0.46, delay: 0.3, level: 0.66 }
 ];
 
 export function applyDrumKit(track, kitId) {

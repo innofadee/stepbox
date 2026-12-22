@@ -625,7 +625,8 @@ export class AudioEngine {
     const baseDecay = gateSec
       ? (loopOn ? Math.max(0.12, gateSec * 1.05) : Math.min(naturalSec, Math.max(0.08, gateSec * 1.25)))
       : (loopOn ? 0.25 + (p.decay ?? 0.5) * 1.2 : Math.min(naturalSec, 0.15 + (p.decay ?? 0.8) * naturalSec));
-    const total = this._applyAdsrOneShot(env, p, 0.92, 0.005, Math.max(0.05, baseDecay), t);
+    const gainBoost = Math.max(0, Math.min(3, typeof p.sampleGain === 'number' ? p.sampleGain : 1));
+    const total = this._applyAdsrOneShot(env, p, 0.92 * gainBoost, 0.005, Math.max(0.05, baseDecay), t);
 
     src.connect(filter);
     filter.connect(env);
@@ -749,7 +750,11 @@ export class AudioEngine {
         src.start(t, offset, playLen);
       }
       filter.frequency.setValueAtTime(320 + (track.filter ?? 0.85) * 14000, t);
-      src.connect(filter);
+      const gainBoost = Math.max(0, Math.min(3, typeof track.sampleGain === 'number' ? track.sampleGain : 1));
+      const gainNode = this.ctx.createGain();
+      gainNode.gain.setValueAtTime(gainBoost, t);
+      src.connect(gainNode);
+      gainNode.connect(filter);
       filter.connect(env);
       this._connectOutput(env, track.id, track, velocity, t);
       this.noteEvent(track.id, `${track.short} SMPL`);

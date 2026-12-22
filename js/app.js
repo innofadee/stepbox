@@ -94,6 +94,26 @@ function showToast(msg) {
   toastTimer = window.setTimeout(() => el.classList.remove('show'), 2100);
 }
 
+function haptic(ms = 10) {
+  try { navigator.vibrate?.(ms); } catch (_) {}
+}
+
+let wakeLockSentinel = null;
+async function syncWakeLock(active) {
+  if (!('wakeLock' in navigator)) return;
+  try {
+    if (active) {
+      if (!wakeLockSentinel) {
+        wakeLockSentinel = await navigator.wakeLock.request('screen');
+        wakeLockSentinel.addEventListener('release', () => { wakeLockSentinel = null; });
+      }
+    } else if (wakeLockSentinel) {
+      await wakeLockSentinel.release();
+      wakeLockSentinel = null;
+    }
+  } catch (_) {}
+}
+
 function scheduleSave() {
   const status = $('save-status');
   if (status) status.textContent = 'EDITING';
@@ -449,6 +469,7 @@ function renderSkiffKnobs() {
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       audio.unlock();
+      haptic(6);
       dragging = true;
       startY = e.clientY;
       startVal = def.get();
@@ -1241,10 +1262,13 @@ function syncSamplerPanel() {
 
   const sVal = Math.round((typeof targetObj.sampleStart === 'number' ? targetObj.sampleStart : 0) * 100);
   const eVal = Math.round((typeof targetObj.sampleEnd === 'number' ? targetObj.sampleEnd : 1) * 100);
+  const gVal = Math.round((typeof targetObj.sampleGain === 'number' ? targetObj.sampleGain : 1) * 100);
   if ($('sample-start')) $('sample-start').value = String(sVal);
   if ($('sample-start-val')) $('sample-start-val').textContent = `${sVal}%`;
   if ($('sample-end')) $('sample-end').value = String(eVal);
   if ($('sample-end-val')) $('sample-end-val').textContent = `${eVal}%`;
+  if ($('sample-gain')) $('sample-gain').value = String(gVal);
+  if ($('sample-gain-val')) $('sample-gain-val').textContent = `${gVal}%`;
 
   const loopBtn = $('btn-sample-loop');
   if (loopBtn) {
@@ -1266,7 +1290,8 @@ function syncSamplerPanel() {
     buf,
     sVal / 100,
     eVal / 100,
-    track.isDrum ? (targetObj.color || track.color) : track.color
+    track.isDrum ? (targetObj.color || track.color) : track.color,
+    gVal / 100
   );
 }
 
@@ -1471,18 +1496,38 @@ function openPresetPickerModal() {
   const modal = $('preset-picker-modal');
   const list = $('preset-picker-list');
   const title = $('preset-picker-title');
+  const hint = $('preset-picker-hint');
   if (!modal || !list) return;
   const track = getSelectedTrack();
   list.innerHTML = '';
   if (title) title.textContent = track.isDrum ? 'CHOOSE DRUM KIT' : `CHOOSE ${track.name} SOUND`;
+  if (hint) hint.textContent = 'Tap once to preview · Tap again to confirm';
+  let previewedId = null;
+
+  const markPreview = (id, label) => {
+    previewedId = id;
+    list.querySelectorAll('.preset-btn').forEach((b) => {
+      b.classList.toggle('previewing', b.dataset.presetId === id);
+    });
+    if (hint) hint.textContent = `Previewing ${label} — tap again to apply`;
+  };
 
   if (track.isDrum) {
     DRUM_KITS.forEach((kit) => {
       const btn = document.createElement('button');
       btn.type = 'button';
+      btn.dataset.presetId = kit.id;
       btn.className = `preset-btn ${track.presetId === kit.id ? 'active' : ''}`;
       btn.innerHTML = `<span class="preset-name">${kit.name}</span><span class="preset-meta">${kit.desc}</span>`;
       btn.addEventListener('click', () => {
+        if (previewedId !== kit.id) {
+          const tempTrack = JSON.parse(JSON.stringify(track));
+          applyDrumKit(tempTrack, kit.id);
+          audio.unlock();
+          audio.triggerDrum(tempTrack, 0, 0.9);
+          markPreview(kit.id, kit.name);
+          return;
+        }
         applyDrumKit(track, kit.id);
         scheduleSave();
         syncTrackAccent();
@@ -1498,9 +1543,18 @@ function openPresetPickerModal() {
     SYNTH_PRESETS.forEach((p) => {
       const btn = document.createElement('button');
       btn.type = 'button';
+      btn.dataset.presetId = p.id;
       btn.className = `preset-btn ${track.presetId === p.id ? 'active' : ''}`;
       btn.innerHTML = `<span class="preset-name">${p.name}</span><span class="preset-meta">${p.engine.toUpperCase()} · ${midiToName(p.note)}</span>`;
       btn.addEventListener('click', () => {
+        if (previewedId !== p.id) {
+          const tempTrack = { ...track };
+          applySynthPreset(tempTrack, p.id);
+          audio.unlock();
+          audio.trigger(tempTrack, p.note, 0.85);
+          markPreview(p.id, p.name);
+          return;
+        }
         applySynthPreset(track, p.id);
         scheduleSave();
         syncTrackAccent();
@@ -1694,6 +1748,7 @@ function renderLivePads() {
     pad.innerHTML = `<span class="strip-label">LANE ${lIdx + 1} · ${midiToName(lane.note)}</span><span>${lane.label}</span>`;
     pad.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      haptic(12);
       pad.classList.add('pressed');
       drumTrack.selectedLane = lIdx;
       playDrumLane(drumTrack, lIdx, 0.92, true);
@@ -2020,6 +2075,19 @@ function bindEvents() {
     splashTimer = window.setTimeout(() => dismissSplash(false), 1000);
   }
 
+  // Cheat sheet modal
+  if ($('btn-cheatsheet')) {
+    $('btn-cheatsheet').addEventListener('click', () => $('cheatsheet-modal')?.classList.remove('hidden'));
+  }
+  if ($('btn-cheatsheet-close')) {
+    $('btn-cheatsheet-close').addEventListener('click', () => $('cheatsheet-modal')?.classList.add('hidden'));
+  }
+  if ($('cheatsheet-modal')) {
+    $('cheatsheet-modal').addEventListener('click', (e) => {
+      if (e.target === $('cheatsheet-modal')) $('cheatsheet-modal').classList.add('hidden');
+    });
+  }
+
   // Skiff Hardware Modifier Buttons (DECK / SHIFT / BPM LOCK / THEME)
   const appShell = document.querySelector('.app-shell');
   const deckBtn = $('btn-deck-toggle');
@@ -2124,10 +2192,18 @@ function bindEvents() {
   });
 
   $('btn-play').addEventListener('click', () => {
+    haptic(14);
     const playing = sequencer.toggle();
+    syncWakeLock(playing);
     $('btn-play').classList.toggle('playing', playing);
     $('btn-play').querySelector('.icon-play').textContent = playing ? '■' : '▶';
     $('btn-play').querySelector('.label').textContent = playing ? 'STOP' : 'PLAY';
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && sequencer.isPlaying) {
+      syncWakeLock(true);
+    }
   });
 
   $('btn-rec').addEventListener('click', () => {
@@ -2505,6 +2581,15 @@ function bindEvents() {
     });
   }
 
+  if ($('sample-gain')) {
+    $('sample-gain').addEventListener('input', (e) => {
+      const targetObj = getTargetSoundParams(getSelectedTrack());
+      targetObj.sampleGain = Math.max(0.1, Math.min(3, Number(e.target.value) / 100));
+      scheduleSave();
+      syncSamplerPanel();
+    });
+  }
+
   if ($('btn-sample-loop')) {
     $('btn-sample-loop').addEventListener('click', () => {
       const track = getSelectedTrack();
@@ -2578,15 +2663,26 @@ function bindEvents() {
     });
   }
 
-  // Synth reset to current preset / kit defaults
+  // Synth reset to current preset / kit defaults (also clears custom sample & resets trim/gain)
   if ($('btn-synth-reset')) {
-    $('btn-synth-reset').addEventListener('click', () => {
+    $('btn-synth-reset').addEventListener('click', async () => {
       const track = getSelectedTrack();
+      const targetObj = getTargetSoundParams(track);
+      const sampleKey = getSampleKeyForTrack(track);
+      if (track.isDrum || track.engine === 'sampler') {
+        audio.setSampleBuffer(sampleKey, null);
+        try { await deleteSampleRecord(sampleKey); } catch (_) {}
+        delete targetObj.sampleName;
+        targetObj.sampleStart = 0;
+        targetObj.sampleEnd = 1;
+        targetObj.sampleGain = 1;
+        targetObj.sampleLoop = false;
+      }
       if (track.isDrum) {
         const kitId = track.presetId || DRUM_KITS[1].id;
         applyDrumKit(track, kitId);
         playDrumLane(track, track.selectedLane || 0, 0.9, false);
-        showToast(`Reset kit: ${track.presetName}`);
+        showToast(`Reset kit & cleared sample: ${track.presetName}`);
       } else {
         const pId = track.presetId || SYNTH_PRESETS[0].id;
         applySynthPreset(track, pId);
@@ -2829,6 +2925,65 @@ function bindEvents() {
       state.scale.octave = lowerOctave;
       scheduleSave();
       renderKeyboard();
+    });
+  }
+
+  // FX XY Touch Pad (X = Reverb Mix, Y = Delay Mix)
+  const xyPad = $('fx-xy-pad');
+  const xyDot = $('fx-xy-dot');
+  const xyReadout = $('fx-xy-readout');
+  const syncXyVisual = () => {
+    const rx = Math.max(0, Math.min(1, state.fx.reverbMix ?? 0.28));
+    const dy = Math.max(0, Math.min(1, state.fx.delayMix ?? 0.24));
+    if (xyDot) {
+      xyDot.style.left = `${Math.round(rx * 100)}%`;
+      xyDot.style.top = `${Math.round((1 - dy) * 100)}%`;
+    }
+    if (xyReadout) {
+      xyReadout.textContent = `REV ${Math.round(rx * 100)}% · DLY ${Math.round(dy * 100)}%`;
+    }
+  };
+  syncXyVisual();
+  if (xyPad) {
+    let xyDragging = false;
+    const applyXy = (e) => {
+      const rect = xyPad.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const y = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height));
+      state.fx.reverbMix = Number(x.toFixed(2));
+      state.fx.delayMix = Number(y.toFixed(2));
+      audio.updateFx(state.fx, state.bpm);
+      syncXyVisual();
+      scheduleSave();
+    };
+    xyPad.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      audio.unlock();
+      haptic(8);
+      xyDragging = true;
+      xyPad.setPointerCapture?.(e.pointerId);
+      applyXy(e);
+    });
+    xyPad.addEventListener('pointermove', (e) => {
+      if (!xyDragging) return;
+      applyXy(e);
+    });
+    const endXy = (e) => {
+      if (!xyDragging) return;
+      xyDragging = false;
+      if (e && xyPad.hasPointerCapture?.(e.pointerId)) xyPad.releasePointerCapture(e.pointerId);
+    };
+    xyPad.addEventListener('pointerup', endXy);
+    xyPad.addEventListener('pointercancel', endXy);
+    xyPad.addEventListener('dblclick', () => {
+      state.fx.reverbMix = 0.28;
+      state.fx.delayMix = 0.24;
+      audio.updateFx(state.fx, state.bpm);
+      syncXyVisual();
+      renderFxView();
+      scheduleSave();
+      showToast('XY Pad reset');
     });
   }
 

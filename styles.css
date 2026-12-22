@@ -3062,3 +3062,261 @@ input[type="range"]::-moz-range-thumb {
   padding: 2px 4px;
   font-size: 0.62rem;
 }
+
+/* ============================================
+   WORKFLOW VISUAL CUES IN 6-TAB BAR
+   (1 SOUND ▸ 2 SEQ/KEYS ▸ 3 FX/MIX ▸ 4 MIDI)
+   ============================================ */
+.workflow-tabs .tab-btn {
+  position: relative;
+  padding-top: 6px;
+  gap: 1px;
+}
+
+.wf-stage {
+  font-family: var(--mono);
+  font-size: 0.48rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--muted);
+  opacity: 0.72;
+  letter-spacing: 0.04em;
+}
+
+.tab-btn.active .wf-stage {
+  color: var(--accent);
+  opacity: 1;
+}
+
+/* Subtle top color rail grouping the 4 workflow stages */
+.workflow-tabs .tab-btn::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  opacity: 0.38;
+}
+
+.workflow-tabs .tab-btn.active::before {
+  height: 3px;
+  opacity: 1;
+}
+
+.workflow-tabs .wf-s1::before { background: var(--accent-2); }
+.workflow-tabs .wf-s2::before { background: var(--accent); }
+.workflow-tabs .wf-s3::before { background: #38bdf8; }
+.workflow-tabs .wf-s4::before { background: var(--muted); }
+
+/* Stage separator + subtle flow chevron (▸) */
+.workflow-tabs .wf-end {
+  border-right: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+}
+
+.workflow-tabs .wf-end::after {
+  content: "▸";
+  position: absolute;
+  right: -5px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.56rem;
+  color: var(--muted);
+  opacity: 0.65;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Taller, more readable OLED screen */
+.skiff-deck .oled-bezel canvas {
+  height: 92px;
+}
+
+@media (max-width: 719px) {
+  .skiff-deck .oled-bezel canvas {
+    height: 84px;
+  }
+}
+
+@media (max-height: 520px) {
+  .skiff-deck .oled-bezel canvas {
+    height: 60px;
+  }
+}
+
+/* Preview highlight in 2-tap sound picker */
+.preset-btn.previewing {
+  border-color: var(--accent-2);
+  background: color-mix(in srgb, var(--accent-2) 22%, var(--panel-2));
+  box-shadow: 0 0 0 1px var(--accent-2);
+}
+
+/* Cheat Sheet Modal */
+.cheatsheet-body {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  padding-bottom: 4px;
+}
+
+.cs-group {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cs-title {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 3px;
+}
+
+.cs-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.cs-row code {
+  font-family: var(--mono);
+  font-weight: 800;
+  font-size: 0.64rem;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* Extra Themes: EVA-08 / EVA-13 / NERV */
+:root[data-theme="eva08"] {
+  --bg: #120813;
+  --panel: #1e0f20;
+  --panel-2: #2b162e;
+  --panel-3: #3b1f3f;
+  --border: #5a2f60;
+  --text: #fff0f7;
+  --muted: #c793b0;
+  --accent: #ff6fb5;
+  --accent-2: #ffd166;
+  --accent-soft: rgba(255, 111, 181, 0.18);
+  --key-board-bg: #140816;
+  --key-white-top: #fcebf3;
+  --key-white-bot: #e6c6d6;
+  --key-white-text: #451833;
+  --key-white-border: #5c2446;
+  --key-black-top: #451c39;
+  --key-black-bot: #1a0915;
+  --key-black-text: #dfb3cc;
+  --key-black-border: #0e040b;
+}
+
+:root[data-theme="eva13"] {
+  --bg: #090812;
+  --panel: #121022;
+  --panel-2: #1b1833;
+  --panel-3: #262247;
+  --border: #3a3466;
+  --text: #f5f0ff;
+  --muted: #9d93c4;
+  --accent: #c084fc;
+  --accent-2: #ef4444;
+  --accent-soft: rgba(192, 132, 252, 0.18);
+  --key-board-bg: #0a0917;
+  --key-white-top: #ece7f8;
+  --key-white-bot: #c8bfe2;
+  --key-white-text: #221b42;
+  --key-white-border: #362c63;
+  --key-black-top: #2a214a;
+  --key-black-bot: #100c20;
+  --key-black-text: #b7aedb;
+  --key-black-border: #070511;
+}
+
+:root[data-theme="nerv"] {
+  --bg: #0b0703;
+  --panel: #171007;
+  --panel-2: #24180b;
+  --panel-3: #332210;
+  --border: #523618;
+  --text: #fff3db;
+  --muted: #b89460;
+  --accent: #ff9900;
+  --accent-2: #ff3b30;
+  --accent-soft: rgba(255, 153, 0, 0.18);
+  --key-board-bg: #0e0904;
+  --key-white-top: #f9ebd0;
+  --key-white-bot: #dfc495;
+  --key-white-text: #3d2407;
+  --key-white-border: #59360e;
+  --key-black-top: #3c2409;
+  --key-black-bot: #140b03;
+  --key-black-text: #e0bb84;
+  --key-black-border: #090501;
+}
+
+/* FX XY Touch Pad */
+.fx-xy-card {
+  gap: 8px;
+}
+
+.fx-xy-pad {
+  position: relative;
+  width: 100%;
+  height: 150px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background:
+    linear-gradient(to right, color-mix(in srgb, var(--border) 45%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--border) 45%, transparent) 1px, transparent 1px),
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 65%),
+    var(--key-board-bg);
+  background-size: 25% 25%, 25% 25%, 100% 100%, 100% 100%;
+  touch-action: none;
+  cursor: crosshair;
+  overflow: hidden;
+}
+
+.fx-xy-dot {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--text);
+  box-shadow: 0 0 18px var(--accent), 0 0 0 6px var(--accent-soft);
+  transform: translate(-50%, -50%);
+  left: 28%;
+  top: 76%;
+  pointer-events: none;
+}
+
+.fx-xy-lbl {
+  position: absolute;
+  font-family: var(--mono);
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.fx-xy-lbl-x {
+  right: 8px;
+  bottom: 6px;
+}
+
+.fx-xy-lbl-y {
+  left: 8px;
+  top: 6px;
+}

@@ -10,7 +10,10 @@ export const PATTERN_NAMES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 export const SKIFF_THEMES = {
   eva01: { id: 'eva01', label: 'EVA-01', accent: '#7cff5b', screenBg: '#090611', screenFg: '#f3f0fa', screenDim: '#a395c2' },
   eva02: { id: 'eva02', label: 'EVA-02', accent: '#ff4b3a', screenBg: '#100708', screenFg: '#fff3f0', screenDim: '#c99696' },
-  eva00: { id: 'eva00', label: 'EVA-00', accent: '#38bdf8', screenBg: '#070b12', screenFg: '#eef5ff', screenDim: '#8ea6c9' }
+  eva00: { id: 'eva00', label: 'EVA-00', accent: '#38bdf8', screenBg: '#070b12', screenFg: '#eef5ff', screenDim: '#8ea6c9' },
+  eva08: { id: 'eva08', label: 'EVA-08', accent: '#ff6fb5', screenBg: '#120813', screenFg: '#fff0f7', screenDim: '#c793b0' },
+  eva13: { id: 'eva13', label: 'EVA-13', accent: '#c084fc', screenBg: '#090812', screenFg: '#f5f0ff', screenDim: '#9d93c4' },
+  nerv: { id: 'nerv', label: 'NERV', accent: '#ff9900', screenBg: '#0b0703', screenFg: '#fff3db', screenDim: '#b89460' }
 };
 
 export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
