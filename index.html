@@ -46,7 +46,7 @@
       <div class="splash-rule"></div>
       <div class="splash-meta">
         <span class="splash-by">by innofadee</span>
-        <span class="splash-ver">v1.0.0</span>
+        <span class="splash-ver">v1.1.0</span>
       </div>
     </div>
   </div>
@@ -66,7 +66,7 @@
           <rect x="7" y="21" width="18" height="3" rx="1.5" class="logo-pad-a"/>
         </svg>
         <span class="brand-name">STEPBOX</span>
-        <span class="brand-sub">v1.0.0</span>
+        <span class="brand-sub">v1.1.0</span>
       </div>
 
       <div class="transport-controls">
@@ -117,7 +117,6 @@
         <span class="strip-label">PTN</span>
         <div id="pattern-buttons" class="pattern-buttons"></div>
         <button id="btn-chain-toggle" class="btn-chip" type="button" title="Toggle Song / Pattern Chain playback">CHAIN</button>
-        <button id="btn-staged-mutes" class="btn-chip" type="button" title="Stage track mutes to apply on next bar">STAGE</button>
       </div>
 
       <div id="chain-bar" class="chain-bar hidden" aria-label="Song pattern chain">
@@ -182,6 +181,8 @@
                   <div class="note-picker-head">
                     <span class="strip-label">NOTES: <strong id="step-note-val">C2</strong></span>
                     <div class="mode-switch">
+                      <select id="seq-scale-root" class="compact-select compact-mini" aria-label="Scale root"></select>
+                      <select id="seq-scale-type" class="compact-select compact-mini" aria-label="Scale type"></select>
                       <button id="btn-chord-add-mode" class="btn-chip" type="button" title="Toggle adding/removing notes to build a custom chord">+ CHORD</button>
                       <button id="btn-step-oct-down" class="btn-chip" type="button">OCT −</button>
                       <button id="btn-step-oct-up" class="btn-chip" type="button">OCT +</button>
@@ -321,6 +322,11 @@
               <span id="synth-track-badge" class="track-badge">T1 DRUMS</span>
             </div>
             <div class="mode-switch">
+              <button id="btn-export-patch" class="btn-chip" type="button" title="Export current track patch as JSON">EXP</button>
+              <label class="btn-chip file-label" title="Import track patch JSON">
+                IMP
+                <input id="input-import-patch" type="file" accept="application/json" hidden />
+              </label>
               <button id="btn-synth-reset" class="btn-chip" type="button" title="Restore current preset or drum kit defaults">RESET</button>
               <button id="btn-audition" class="btn-chip btn-accent" type="button">▶ HIT</button>
             </div>
@@ -506,7 +512,10 @@
         <section id="view-mix" class="view" aria-label="Mixer">
           <div class="panel-header">
             <h2 class="panel-title">MIXER</h2>
-            <button id="btn-unmute-all" class="btn-chip" type="button">UNMUTE ALL</button>
+            <div class="mode-switch">
+              <button id="btn-staged-mutes" class="btn-chip" type="button" title="Stage track mutes to apply on next bar">STAGE</button>
+              <button id="btn-unmute-all" class="btn-chip" type="button">UNMUTE ALL</button>
+            </div>
           </div>
 
           <div class="mix-grid" id="mixer-channels"></div>
@@ -544,11 +553,6 @@
               </div>
               <div id="midi-channel-grid" class="midi-channel-grid"></div>
               <div class="btn-row wrap" style="margin-top:8px;">
-                <button id="btn-export-patch" class="btn-chip" type="button">EXPORT PATCH</button>
-                <label class="btn-chip file-label">
-                  IMPORT PATCH
-                  <input id="input-import-patch" type="file" accept="application/json" hidden />
-                </label>
                 <label class="btn-chip file-label">
                   SEND .SYX
                   <input id="input-import-syx" type="file" accept=".syx,application/octet-stream" hidden />
@@ -559,7 +563,7 @@
 
             <div class="card">
               <h3 class="sub-title">PROJECT STORAGE</h3>
-              <p class="card-desc">Your patterns, drum kits, presets, and FX tweaks auto-save to <code>localStorage</code> on this device.</p>
+              <p class="card-desc">Your patterns, drum kits, presets, and FX tweaks auto-save to <code>localStorage</code>, and Sampler clips save to <code>IndexedDB</code>. <code>EXPORT JSON</code> bundles both into one portable backup file.</p>
               <div class="btn-row wrap">
                 <button id="btn-export-json" class="btn-chip" type="button">EXPORT JSON</button>
                 <label class="btn-chip file-label">
@@ -572,7 +576,7 @@
               <div id="install-hint" class="install-hint hidden">
                 <button id="btn-install-pwa" class="btn-chip btn-accent" type="button">INSTALL APP</button>
               </div>
-              <p class="card-note" style="margin-top:6px;">StepBox <strong>v1.0.0</strong> · by <strong>innofadee</strong></p>
+              <p class="card-note" style="margin-top:6px;">StepBox <strong>v1.1.0</strong> · by <strong>innofadee</strong></p>
             </div>
           </div>
         </section>

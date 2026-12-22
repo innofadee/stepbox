@@ -492,16 +492,6 @@ html, body {
   gap: 4px;
 }
 
-.step-keys-note-bar {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 9px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
 .step-pad.vel-dragging,
 .drum-step-cell.vel-dragging {
   touch-action: none;
@@ -1430,12 +1420,6 @@ input[type="range"]::-moz-range-thumb {
   color: var(--text);
 }
 
-.step-note-strip {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
-  gap: 5px;
-}
-
 .step-chord-strip {
   display: flex;
   flex-wrap: wrap;
@@ -1460,109 +1444,6 @@ input[type="range"]::-moz-range-thumb {
   background: color-mix(in srgb, var(--track-color) 24%, var(--panel-2));
   border-color: var(--track-color);
   color: var(--text);
-}
-
-/* FM-1 Style 16-Step Keyboard Editor */
-.step-keys-wrap {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 10px;
-}
-
-@media (min-width: 680px) {
-  .step-keys-wrap {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-  }
-}
-
-.step-key-btn {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: flex-start;
-  min-height: 82px;
-  padding: 8px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: linear-gradient(180deg, var(--panel-2) 0%, #141820 100%);
-  color: var(--muted);
-  cursor: pointer;
-  touch-action: pan-y;
-  font-family: var(--mono);
-  transition: transform 0.06s ease, border-color 0.08s ease;
-}
-
-.step-key-btn:active {
-  transform: translateY(1px);
-}
-
-.step-key-btn.beat-start {
-  border-top-width: 2px;
-  border-top-color: #5b677e;
-}
-
-.step-key-btn.active {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--track-color) 32%, var(--panel-2)), color-mix(in srgb, var(--track-color) 16%, var(--panel)));
-  border-color: var(--track-color);
-  color: var(--text);
-}
-
-.step-key-btn.playing {
-  box-shadow: 0 0 0 2px #fff, 0 0 14px rgba(255, 255, 255, 0.25);
-}
-
-.step-key-btn.selected-edit {
-  outline: 2px solid rgba(255, 255, 255, 0.72);
-  outline-offset: 1px;
-}
-
-.step-key-head {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.68rem;
-  font-weight: 800;
-}
-
-.step-key-led {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--panel-3);
-}
-
-.step-key-btn.active .step-key-led {
-  background: var(--track-color);
-  box-shadow: 0 0 8px var(--track-color);
-}
-
-.step-key-note {
-  font-size: 0.7rem;
-  font-weight: 700;
-  color: inherit;
-}
-
-.step-key-sub {
-  font-size: 0.56rem;
-  opacity: 0.75;
-}
-
-.step-key-btn.has-lock::after {
-  content: '';
-  position: absolute;
-  bottom: 6px;
-  right: 6px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #2dd4bf;
-  box-shadow: 0 0 6px rgba(45, 212, 191, 0.85);
 }
 
 .note-chip {
@@ -2237,11 +2118,6 @@ input[type="range"]::-moz-range-thumb {
     font-size: 0.88rem;
   }
 
-  .step-key-btn {
-    min-height: 64px;
-    padding: 6px;
-  }
-
   .step-pad {
     min-height: 54px;
     padding: 6px;
@@ -2416,17 +2292,6 @@ input[type="range"]::-moz-range-thumb {
   .piano-board {
     height: clamp(118px, 44dvh, 175px);
     min-width: 100%;
-  }
-
-  .step-keys-wrap {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-    gap: 5px;
-    padding: 6px;
-  }
-
-  .step-key-btn {
-    min-height: 50px;
-    padding: 5px;
   }
 
   .step-grid {
@@ -3190,4 +3055,10 @@ input[type="range"]::-moz-range-thumb {
   border-color: var(--danger);
   color: #111;
   animation: stagedPulse 0.7s ease-in-out infinite;
+}
+
+.compact-mini {
+  min-height: 26px;
+  padding: 2px 4px;
+  font-size: 0.62rem;
 }

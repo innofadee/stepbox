@@ -1,6 +1,6 @@
 import { SCALES, getStepNotes } from './data.js';
 
-function buildArpNotes(baseNotes, arp, scale) {
+export function buildArpNotes(baseNotes, arp, scale) {
   const notesArr = Array.isArray(baseNotes) && baseNotes.length > 0 ? baseNotes : [60];
   const octaves = arp?.octaves === 2 ? 2 : 1;
   let pool = [];

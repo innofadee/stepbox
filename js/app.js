@@ -21,7 +21,7 @@ import {
 import { AudioEngine } from './audio.js';
 import { MiniDisplay } from './display.js';
 import { MidiEngine } from './midi.js';
-import { Sequencer } from './sequencer.js';
+import { Sequencer, buildArpNotes } from './sequencer.js';
 import {
   clearProjectStorage,
   exportProjectJson,
@@ -169,11 +169,7 @@ function startLiveArp() {
     if (track.isDrum) return;
     const base = [...liveArpHeld].sort((a, b) => a - b);
     const arp = track.arp || { mode: 'up', octaves: 1, rate: 2 };
-    const octs = arp.octaves === 2 ? 2 : 1;
-    let pool = [];
-    for (let o = 0; o < octs; o++) base.forEach((n) => pool.push(n + o * 12));
-    if (arp.mode === 'down') pool = [...pool].reverse();
-    else if (arp.mode === 'updown' && pool.length > 2) pool = [...pool, ...pool.slice(1, -1).reverse()];
+    const pool = buildArpNotes(base, arp, state.scale);
     const note = arp.mode === 'random'
       ? pool[Math.floor(Math.random() * pool.length)]
       : pool[liveArpStep % pool.length];
@@ -1003,9 +999,7 @@ function auditionStepNotes(track, notes, velocity = 0.82) {
   list.forEach((n) => audio.trigger(track, n, velocity * polyScale));
 }
 
-function renderMiniPianoLayer(board, startOct, track, step, stepNotes) {
-  if (!board) return;
-  board.innerHTML = '';
+function createOctaveKeyElements(board, startOct, { tag = 'div', selectedNotes = null, onKeyDown = null } = {}) {
   const whiteSemis = [0, 2, 4, 5, 7, 9, 11, 12];
   const blackDefs = [
     { semi: 1, afterWhite: 0 },
@@ -1015,6 +1009,47 @@ function renderMiniPianoLayer(board, startOct, track, step, stepNotes) {
     { semi: 10, afterWhite: 5 }
   ];
   const totalWhites = 8;
+  const keyEls = new Map();
+
+  const buildKey = (semi, isBlack, leftPct = null, idx = 0) => {
+    const midiNote = (startOct + 1) * 12 + semi;
+    const btn = document.createElement(tag);
+    if (tag === 'button') btn.type = 'button';
+    else btn.setAttribute('role', 'button');
+    btn.className = `piano-key ${isBlack ? 'black' : 'white'}`;
+    btn.dataset.note = String(midiNote);
+    if (isBlack && leftPct !== null) btn.style.left = `${leftPct}%`;
+    if (selectedNotes && selectedNotes.includes(midiNote)) btn.classList.add('selected-note');
+    if (scaleGlowEnabled) {
+      const sc = isNoteInScale(midiNote);
+      if (sc.inScale) btn.classList.add('in-scale');
+      if (sc.isRoot) btn.classList.add('root-note');
+    }
+    btn.textContent = isBlack
+      ? NOTE_NAMES[semi]
+      : (idx === 0 ? `C${startOct}` : idx === 7 ? `C${startOct + 1}` : NOTE_NAMES[semi % 12]);
+    if (onKeyDown) {
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (isBlack) e.stopPropagation();
+        onKeyDown(midiNote);
+      });
+    }
+    keyEls.set(midiNote, btn);
+    board.appendChild(btn);
+  };
+
+  whiteSemis.forEach((semi, idx) => buildKey(semi, false, null, idx));
+  blackDefs.forEach(({ semi, afterWhite }) => {
+    buildKey(semi, true, ((afterWhite + 1) / totalWhites) * 100);
+  });
+
+  return keyEls;
+}
+
+function renderMiniPianoLayer(board, startOct, track, step, stepNotes) {
+  if (!board) return;
+  board.innerHTML = '';
 
   const handleKeyTap = (note) => {
     if (chordAddMode) {
@@ -1047,45 +1082,10 @@ function renderMiniPianoLayer(board, startOct, track, step, stepNotes) {
     renderPatternBar();
   };
 
-  whiteSemis.forEach((semi, idx) => {
-    const midiNote = (startOct + 1) * 12 + semi;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'piano-key white';
-    if (stepNotes.includes(midiNote)) btn.classList.add('selected-note');
-    if (scaleGlowEnabled) {
-      const sc = isNoteInScale(midiNote);
-      if (sc.inScale) btn.classList.add('in-scale');
-      if (sc.isRoot) btn.classList.add('root-note');
-    }
-    btn.textContent = idx === 0 ? `C${startOct}` : idx === 7 ? `C${startOct + 1}` : NOTE_NAMES[semi % 12];
-    btn.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      handleKeyTap(midiNote);
-    });
-    board.appendChild(btn);
-  });
-
-  blackDefs.forEach(({ semi, afterWhite }) => {
-    const midiNote = (startOct + 1) * 12 + semi;
-    const leftPct = ((afterWhite + 1) / totalWhites) * 100;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'piano-key black';
-    btn.style.left = `${leftPct}%`;
-    if (stepNotes.includes(midiNote)) btn.classList.add('selected-note');
-    if (scaleGlowEnabled) {
-      const sc = isNoteInScale(midiNote);
-      if (sc.inScale) btn.classList.add('in-scale');
-      if (sc.isRoot) btn.classList.add('root-note');
-    }
-    btn.textContent = NOTE_NAMES[semi];
-    btn.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      handleKeyTap(midiNote);
-    });
-    board.appendChild(btn);
+  createOctaveKeyElements(board, startOct, {
+    tag: 'button',
+    selectedNotes: stepNotes,
+    onKeyDown: handleKeyTap
   });
 }
 
@@ -1395,8 +1395,10 @@ function renderParamSliders(targetObj) {
     { key: 'drive', label: 'DRIVE / MOD', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
     { key: 'reverb', label: 'REVERB SEND', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
     { key: 'delay', label: 'DELAY SEND', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
-    { key: 'level', label: 'LEVEL', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
-    { key: 'pan', label: 'PAN', min: -1, max: 1, step: 0.02, fmt: (v) => v === 0 ? 'C' : (v < 0 ? `L${Math.round(-v * 100)}` : `R${Math.round(v * 100)}`) }
+    ...(!isMelodic ? [
+      { key: 'level', label: 'LANE LEVEL', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+      { key: 'pan', label: 'LANE PAN', min: -1, max: 1, step: 0.02, fmt: (v) => v === 0 ? 'C' : (v < 0 ? `L${Math.round(-v * 100)}` : `R${Math.round(v * 100)}`) }
+    ] : [])
   ];
 
   const wrap = $('synth-params');
@@ -1515,42 +1517,34 @@ function openPresetPickerModal() {
   modal.classList.remove('hidden');
 }
 
-function getScaleNotes() {
-  const { root, type, octave } = state.scale;
-  const intervals = SCALES[type]?.intervals || SCALES.minor.intervals;
-  const base = (octave + 1) * 12 + root;
-  const notes = [];
-  for (let oct = 0; oct < 2; oct++) {
-    intervals.forEach((iv) => {
-      const n = base + oct * 12 + iv;
-      if (n <= 108) notes.push({ note: n, isRoot: iv === 0 });
-    });
+function populateScaleSelects(rootSel, typeSel) {
+  if (rootSel) {
+    if (!rootSel.options.length) {
+      NOTE_NAMES.forEach((name, idx) => {
+        const opt = document.createElement('option');
+        opt.value = String(idx);
+        opt.textContent = name;
+        rootSel.appendChild(opt);
+      });
+    }
+    rootSel.value = String(state.scale.root);
   }
-  return notes.slice(0, 14);
+  if (typeSel) {
+    if (!typeSel.options.length) {
+      Object.entries(SCALES).forEach(([id, sc]) => {
+        const opt = document.createElement('option');
+        opt.value = id;
+        opt.textContent = sc.label;
+        typeSel.appendChild(opt);
+      });
+    }
+    typeSel.value = state.scale.type;
+  }
 }
 
 function renderScaleControls() {
-  const rootSel = $('scale-root');
-  if (!rootSel.options.length) {
-    NOTE_NAMES.forEach((name, idx) => {
-      const opt = document.createElement('option');
-      opt.value = String(idx);
-      opt.textContent = name;
-      rootSel.appendChild(opt);
-    });
-  }
-  rootSel.value = String(state.scale.root);
-
-  const typeSel = $('scale-type');
-  if (!typeSel.options.length) {
-    Object.entries(SCALES).forEach(([id, sc]) => {
-      const opt = document.createElement('option');
-      opt.value = id;
-      opt.textContent = sc.label;
-      typeSel.appendChild(opt);
-    });
-  }
-  typeSel.value = state.scale.type;
+  populateScaleSelects($('scale-root'), $('scale-type'));
+  populateScaleSelects($('seq-scale-root'), $('seq-scale-type'));
   const chordSel = $('keys-chord-select');
   if (chordSel) {
     if (!chordSel.options.length) {
@@ -1588,16 +1582,7 @@ function renderPianoRow(board, startOctave) {
   board.innerHTML = '';
   board.classList.toggle('gliss-active', pianoGlissEnabled);
 
-  const whiteSemis = [0, 2, 4, 5, 7, 9, 11, 12];
-  const blackDefs = [
-    { semi: 1, afterWhite: 0 },
-    { semi: 3, afterWhite: 1 },
-    { semi: 6, afterWhite: 3 },
-    { semi: 8, afterWhite: 4 },
-    { semi: 10, afterWhite: 5 }
-  ];
-  const totalWhites = 8;
-  const keyEls = new Map();
+  const keyEls = createOctaveKeyElements(board, startOctave, { tag: 'div' });
 
   const triggerPianoKey = (el, clientY, pointerId) => {
     const note = Number(el.dataset.note);
@@ -1661,42 +1646,6 @@ function renderPianoRow(board, startOctave) {
       }
     }
   };
-
-  // White keys (1 full octave + top C)
-  whiteSemis.forEach((semi, idx) => {
-    const midiNote = (startOctave + 1) * 12 + semi;
-    const btn = document.createElement('div');
-    btn.className = 'piano-key white';
-    btn.dataset.note = String(midiNote);
-    btn.setAttribute('role', 'button');
-    if (scaleGlowEnabled) {
-      const sc = isNoteInScale(midiNote);
-      if (sc.inScale) btn.classList.add('in-scale');
-      if (sc.isRoot) btn.classList.add('root-note');
-    }
-    btn.textContent = idx === 0 ? `C${startOctave}` : idx === 7 ? `C${startOctave + 1}` : NOTE_NAMES[semi % 12];
-    keyEls.set(midiNote, btn);
-    board.appendChild(btn);
-  });
-
-  // Black keys overlaid at real piano positions
-  blackDefs.forEach(({ semi, afterWhite }) => {
-    const midiNote = (startOctave + 1) * 12 + semi;
-    const leftPct = ((afterWhite + 1) / totalWhites) * 100;
-    const btn = document.createElement('div');
-    btn.className = 'piano-key black';
-    btn.dataset.note = String(midiNote);
-    btn.setAttribute('role', 'button');
-    btn.style.left = `${leftPct}%`;
-    if (scaleGlowEnabled) {
-      const sc = isNoteInScale(midiNote);
-      if (sc.inScale) btn.classList.add('in-scale');
-      if (sc.isRoot) btn.classList.add('root-note');
-    }
-    btn.textContent = NOTE_NAMES[semi];
-    keyEls.set(midiNote, btn);
-    board.appendChild(btn);
-  });
 
   board.onpointerdown = (e) => {
     const target = e.target.closest('.piano-key');
@@ -2827,16 +2776,32 @@ function bindEvents() {
     }
   });
 
+  const syncScale = () => {
+    scheduleSave();
+    renderScaleControls();
+    renderKeyboard();
+    if (currentView === 'seq') renderStepEditor();
+  };
   $('scale-root').addEventListener('change', (e) => {
     state.scale.root = Number(e.target.value);
-    scheduleSave();
-    renderKeyboard();
+    syncScale();
   });
   $('scale-type').addEventListener('change', (e) => {
     state.scale.type = e.target.value;
-    scheduleSave();
-    renderKeyboard();
+    syncScale();
   });
+  if ($('seq-scale-root')) {
+    $('seq-scale-root').addEventListener('change', (e) => {
+      state.scale.root = Number(e.target.value);
+      syncScale();
+    });
+  }
+  if ($('seq-scale-type')) {
+    $('seq-scale-type').addEventListener('change', (e) => {
+      state.scale.type = e.target.value;
+      syncScale();
+    });
+  }
 
   if ($('btn-upper-oct-down')) {
     $('btn-upper-oct-down').addEventListener('click', () => {
@@ -2979,27 +2944,83 @@ function bindEvents() {
     e.target.value = '';
   });
 
-  // Storage
-  $('btn-export-json').addEventListener('click', () => {
-    const blob = new Blob([exportProjectJson(state)], { type: 'application/json' });
+  // Storage (includes IndexedDB sampler audio clips encoded as base64)
+  const bufToB64 = (ab) => {
+    const bytes = new Uint8Array(ab);
+    let bin = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  };
+  const b64ToBuf = (b64) => {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.buffer;
+  };
+  const clearTransientRuntime = () => {
+    undoStack.length = 0;
+    redoStack.length = 0;
+    lastStepByTrack.clear();
+    liveArpHeld.clear();
+    stopLiveArp();
+    audio.allNotesOff(0.06);
+  };
+
+  $('btn-export-json').addEventListener('click', async () => {
+    let payload;
+    try {
+      const parsed = JSON.parse(exportProjectJson(state));
+      try {
+        const recs = await loadAllSampleRecords();
+        if (recs.length) {
+          parsed.samples = recs.map((r) => ({
+            id: r.id,
+            name: r.name,
+            mimeType: r.mimeType || 'audio/wav',
+            dataB64: bufToB64(r.data)
+          }));
+        }
+      } catch (_) {}
+      payload = JSON.stringify(parsed, null, 2);
+    } catch (_) {
+      payload = exportProjectJson(state);
+    }
+    const blob = new Blob([payload], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `stepbox-project-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('Project exported');
+    showToast('Project exported (with samples)');
   });
 
   $('input-import-json').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const next = parseProjectJson(await file.text());
+      const rawText = await file.text();
+      const rawObj = JSON.parse(rawText);
+      const next = parseProjectJson(rawText);
       Object.assign(state, next);
+      clearTransientRuntime();
+      if (Array.isArray(rawObj.samples)) {
+        for (const s of rawObj.samples) {
+          if (!s?.id || !s?.dataB64) continue;
+          try {
+            const ab = b64ToBuf(s.dataB64);
+            await saveSampleRecord(s.id, s.name || 'Sample', ab, s.mimeType || 'audio/wav');
+            const buf = await audio.decodeAudio(ab);
+            audio.setSampleBuffer(s.id, buf, { name: s.name || 'Sample', duration: buf.duration });
+          } catch (_) {}
+        }
+      }
       saveProject(state);
       renderAll();
-      showToast('Project imported');
+      showToast(Array.isArray(rawObj.samples) && rawObj.samples.length ? 'Project & samples imported' : 'Project imported');
     } catch (err) {
       showToast(err.message || 'Import failed');
     }
@@ -3011,6 +3032,7 @@ function bindEvents() {
     $('btn-play').classList.remove('playing');
     $('btn-play').querySelector('.icon-play').textContent = '▶';
     $('btn-play').querySelector('.label').textContent = 'PLAY';
+    clearTransientRuntime();
     Object.assign(state, createDemoProject());
     currentPage = 0;
     selectedStepIdx = 0;
@@ -3023,6 +3045,7 @@ function bindEvents() {
     if (!window.confirm('Reset all patterns and settings back to the default demo project?')) return;
     clearProjectStorage();
     sequencer.stop();
+    clearTransientRuntime();
     Object.assign(state, createDemoProject());
     currentPage = 0;
     selectedStepIdx = 0;
@@ -3078,7 +3101,10 @@ function bindEvents() {
 
 function meterLoop() {
   audio.decayMeters();
-  display.draw();
+  const shell = document.querySelector('.app-shell');
+  if (!shell || !shell.classList.contains('deck-collapsed')) {
+    display.draw();
+  }
   if (currentView === 'mix') {
     for (let i = 0; i < 6; i++) {
       const el = $(`meter-${i}`);
