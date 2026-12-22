@@ -1,17 +1,18 @@
 :root {
-  --bg: #0e1014;
-  --panel: #161920;
-  --panel-2: #1d222b;
-  --panel-3: #252b36;
-  --border: #2a313e;
-  --text: #eef2f7;
-  --muted: #8b95a7;
-  --accent: #f59e0b;
-  --accent-soft: rgba(245, 158, 11, 0.16);
-  --danger: #fb7185;
-  --ok: #4ade80;
-  --teal: #2dd4bf;
-  --track-color: #f59e0b;
+  --bg: #0d0a16;
+  --panel: #161124;
+  --panel-2: #211936;
+  --panel-3: #2c2246;
+  --border: #3d2f61;
+  --text: #f3f0fa;
+  --muted: #a395c2;
+  --accent: #7cff5b;
+  --accent-2: #ff7a18;
+  --accent-soft: rgba(124, 255, 91, 0.16);
+  --danger: #ff4b6e;
+  --ok: #7cff5b;
+  --teal: #38e8c6;
+  --track-color: #7cff5b;
   --radius: 12px;
   --radius-sm: 8px;
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -125,9 +126,9 @@ html, body {
 
 .btn-play.playing {
   background: var(--accent);
-  color: #111317;
+  color: #0b0813;
   border-color: var(--accent);
-  box-shadow: 0 0 14px rgba(245, 158, 11, 0.35);
+  box-shadow: 0 0 14px var(--accent-soft);
 }
 
 .btn-rec .rec-dot {
@@ -239,7 +240,7 @@ html, body {
   justify-content: space-between;
   gap: 10px;
   padding: 7px 12px;
-  background: #12151b;
+  background: color-mix(in srgb, var(--bg) 72%, var(--panel));
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
   overflow-x: auto;
@@ -284,7 +285,7 @@ html, body {
 }
 
 .ptn-btn.has-data:not(.active) {
-  border-color: #465165;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
   color: var(--text);
 }
 
@@ -642,7 +643,7 @@ html, body {
 
 .step-pad.beat-start {
   border-top-width: 2px;
-  border-top-color: #4a5568;
+  border-top-color: color-mix(in srgb, var(--accent) 60%, var(--border));
 }
 
 .step-pad.active {
@@ -1211,7 +1212,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .drum-step-cell.beat-start {
-  border-left: 2px solid #4a5568;
+  border-left: 2px solid color-mix(in srgb, var(--accent) 55%, var(--border));
 }
 
 .drum-step-cell.active {
@@ -1316,7 +1317,7 @@ input[type="range"]::-moz-range-thumb {
   padding: 10px 12px;
   border-radius: var(--radius);
   border: 1px solid var(--border);
-  background: linear-gradient(180deg, var(--panel-2), #151922);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
   color: var(--text);
   cursor: pointer;
   touch-action: pan-y;
@@ -1379,7 +1380,7 @@ input[type="range"]::-moz-range-thumb {
   display: flex;
   justify-content: center;
   padding: 6px 12px;
-  background: #0b0d11;
+  background: var(--bg);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
@@ -1389,9 +1390,9 @@ input[type="range"]::-moz-range-thumb {
   max-width: 460px;
   padding: 4px;
   border-radius: 10px;
-  background: #05070a;
-  border: 1px solid #2e3748;
-  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.9), 0 0 14px rgba(245, 158, 11, 0.08);
+  background: color-mix(in srgb, var(--bg) 60%, #000000);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.9), 0 0 14px var(--accent-soft);
   cursor: pointer;
 }
 
@@ -1530,9 +1531,9 @@ input[type="range"]::-moz-range-thumb {
   left: 50%;
   bottom: calc(68px + var(--safe-bottom));
   transform: translateX(-50%) translateY(16px);
-  background: #202632;
+  background: var(--panel-2);
   color: var(--text);
-  border: 1px solid var(--border);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
   border-radius: 999px;
   padding: 8px 14px;
   font-family: var(--mono);
@@ -1541,6 +1542,7 @@ input[type="range"]::-moz-range-thumb {
   pointer-events: none;
   transition: opacity 0.2s ease, transform 0.2s ease;
   z-index: 100;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
 
 .toast.show {
@@ -1592,43 +1594,8 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* ============================================
-   SKIFF HARDWARE THEMES & DECK OVERRIDES
+   HARDWARE MODIFIERS & DECK OVERRIDES
    ============================================ */
-:root[data-theme="crypt"] {
-  --bg: #0c0e12;
-  --panel: #14171e;
-  --panel-2: #1c212b;
-  --panel-3: #242b37;
-  --border: #2a3140;
-  --text: #eef2f7;
-  --muted: #8b95a7;
-  --accent: #f59e0b;
-  --accent-soft: rgba(245, 158, 11, 0.16);
-}
-
-:root[data-theme="neon"] {
-  --bg: #080816;
-  --panel: #101028;
-  --panel-2: #18183b;
-  --panel-3: #222250;
-  --border: #312e6b;
-  --text: #f0f9ff;
-  --muted: #8b93d8;
-  --accent: #22d3ee;
-  --accent-soft: rgba(34, 211, 238, 0.16);
-}
-
-:root[data-theme="quark"] {
-  --bg: #0a0d09;
-  --panel: #121710;
-  --panel-2: #1a2117;
-  --panel-3: #232d1f;
-  --border: #303d2a;
-  --text: #ecfccb;
-  --muted: #8aa379;
-  --accent: #a3e635;
-  --accent-soft: rgba(163, 230, 53, 0.16);
-}
 
 .btn-hw-mod {
   cursor: pointer;
@@ -2457,7 +2424,7 @@ input[type="range"]::-moz-range-thumb {
   align-items: center;
   gap: 2px;
   padding: 4px 6px 0;
-  background: #12151c;
+  background: color-mix(in srgb, var(--bg) 65%, var(--panel));
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
   overflow-x: auto;
@@ -3106,7 +3073,7 @@ input[type="range"]::-moz-range-thumb {
 
 .workflow-tabs .wf-s1::before { background: var(--accent-2); }
 .workflow-tabs .wf-s2::before { background: var(--accent); }
-.workflow-tabs .wf-s3::before { background: #38bdf8; }
+.workflow-tabs .wf-s3::before { background: color-mix(in srgb, var(--accent) 50%, var(--accent-2)); }
 .workflow-tabs .wf-s4::before { background: var(--muted); }
 
 /* Stage separator + subtle flow chevron (▸) */
