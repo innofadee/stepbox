@@ -1,4 +1,5 @@
 import {
+  CHORD_VOICINGS,
   NOTE_NAMES,
   PATTERN_NAMES,
   SCALES,
@@ -6,6 +7,8 @@ import {
   SYNTH_ENGINES,
   createDemoProject,
   createStep,
+  formatStepNotes,
+  getStepNotes,
   hasStepLocks,
   midiToName
 } from './data.js';
@@ -41,6 +44,8 @@ let selectedStepIdx = 0;
 let selectedPresetCat = 'all';
 let isRecording = false;
 let keysMode = 'keys';
+let pianoGlissEnabled = false;
+let chordAddMode = false;
 let touchMono = false;
 let touchVelEnabled = true;
 let scaleGlowEnabled = true;
@@ -404,7 +409,7 @@ const display = new MiniDisplay(
 );
 
 function updatePlayingStepHighlight(stepIdx) {
-  document.querySelectorAll('.step-pad, .drum-step-cell').forEach((el) => {
+  document.querySelectorAll('.step-pad, .drum-step-cell, .step-key-btn').forEach((el) => {
     el.classList.toggle('playing', Number(el.dataset.step) === stepIdx);
   });
 }
@@ -659,12 +664,13 @@ function renderMelodicGrid(track) {
     if (sequencer.displayStep === idx) pad.classList.add('playing');
 
     const probTag = step.prob < 100 ? `${step.prob}%` : '';
+    const noteLabel = step.active ? formatStepNotes(step, track.defaultNote) : '—';
     pad.innerHTML = `
       <div class="step-top">
         <span class="step-num">${String(idx + 1).padStart(2, '0')}</span>
         <span class="step-led"></span>
       </div>
-      <div class="step-note">${step.active ? midiToName(step.note) : '—'} ${probTag}</div>
+      <div class="step-note">${noteLabel} ${probTag}</div>
       <div class="step-vel-bar"><div class="step-vel-fill" style="width:${Math.round((step.velocity || 0.85) * 100)}%"></div></div>
     `;
 
@@ -716,11 +722,23 @@ function getActiveStepRef() {
   return { arr, step: arr[selectedStepIdx], label: `STEP ${String(selectedStepIdx + 1).padStart(2, '0')}` };
 }
 
+function auditionStepNotes(track, notes, velocity = 0.82) {
+  audio.unlock();
+  const list = Array.isArray(notes) && notes.length ? notes : [track.defaultNote];
+  const polyScale = list.length > 1 ? 1 / Math.sqrt(list.length) : 1;
+  list.forEach((n) => audio.trigger(track, n, velocity * polyScale));
+}
+
 function renderStepEditor() {
   const track = getSelectedTrack();
   const { step, label } = getActiveStepRef();
+  const stepNotes = track.isDrum ? [step.note] : getStepNotes(step, track.defaultNote);
   $('edit-step-label').textContent = `${label} (${step.active ? 'ON' : 'OFF'})`;
-  $('step-note-val').textContent = midiToName(step.note);
+  $('step-note-val').textContent = track.isDrum
+    ? midiToName(step.note)
+    : stepNotes.map((n) => midiToName(n)).join(' ');
+  const addBtn = $('btn-chord-add-mode');
+  if (addBtn) addBtn.classList.toggle('active', chordAddMode);
   $('step-vel').value = String(Math.round((step.velocity || 0.85) * 100));
   $('step-vel-val').textContent = `${Math.round((step.velocity || 0.85) * 100)}%`;
   $('step-prob').value = String(step.prob ?? 100);
@@ -752,22 +770,73 @@ function renderStepEditor() {
   setPLockUI('plock-tune', 'tune', baseP.tune ?? 0, (v) => `${v >= 0 ? '+' : ''}${Math.round(v)}`);
 
   if (!track.isDrum) {
+    // One-tap chord voicing strip
+    const chordStrip = $('step-chord-strip');
+    if (chordStrip) {
+      chordStrip.innerHTML = '';
+      const root = stepNotes[0] ?? track.defaultNote;
+      const curIntervals = stepNotes.map((n) => n - root).join(',');
+      CHORD_VOICINGS.forEach((v) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `chord-chip ${curIntervals === v.intervals.join(',') ? 'active' : ''}`;
+        btn.textContent = v.label;
+        btn.addEventListener('click', () => {
+          const nextNotes = v.intervals.map((iv) => Math.max(24, Math.min(96, root + iv)));
+          if (nextNotes.length === 1) {
+            delete step.notes;
+            step.note = nextNotes[0];
+          } else {
+            step.notes = nextNotes;
+            step.note = nextNotes[0];
+          }
+          step.active = true;
+          auditionStepNotes(track, nextNotes, step.velocity || 0.82);
+          scheduleSave();
+          renderSeqView();
+          renderPatternBar();
+          if (keysMode === 'stepkeys') renderStepKeys();
+        });
+        chordStrip.appendChild(btn);
+      });
+    }
+
     const strip = $('step-note-strip');
     strip.innerHTML = '';
-    const notes = getScaleNotes().slice(0, 12);
+    const notes = getScaleNotes().slice(0, 14);
     notes.forEach(({ note }) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `note-chip ${step.note === note ? 'active' : ''}`;
+      btn.className = `note-chip ${stepNotes.includes(note) ? 'active' : ''}`;
       btn.textContent = midiToName(note);
       btn.addEventListener('click', () => {
-        step.note = note;
-        step.active = true;
-        audio.unlock();
-        audio.trigger(track, note, step.velocity || 0.85);
+        if (chordAddMode) {
+          let next = [...stepNotes];
+          if (next.includes(note)) {
+            if (next.length > 1) next = next.filter((n) => n !== note);
+          } else {
+            next.push(note);
+            next.sort((a, b) => a - b);
+          }
+          if (next.length === 1) {
+            delete step.notes;
+            step.note = next[0];
+          } else {
+            step.notes = next;
+            step.note = next[0];
+          }
+          step.active = true;
+          auditionStepNotes(track, next, step.velocity || 0.82);
+        } else {
+          delete step.notes;
+          step.note = note;
+          step.active = true;
+          auditionStepNotes(track, [note], step.velocity || 0.85);
+        }
         scheduleSave();
         renderSeqView();
         renderPatternBar();
+        if (keysMode === 'stepkeys') renderStepKeys();
       });
       strip.appendChild(btn);
     });
@@ -938,17 +1007,103 @@ function renderParamSliders(targetObj) {
 
 function syncKeysModeForTrack() {
   const track = getSelectedTrack();
-  if (track.isDrum) {
+  if (track.isDrum && keysMode === 'keys') {
     keysMode = 'pads';
   }
   $('btn-mode-keys').classList.toggle('active', keysMode === 'keys');
+  if ($('btn-mode-stepkeys')) $('btn-mode-stepkeys').classList.toggle('active', keysMode === 'stepkeys');
   $('btn-mode-pads').classList.toggle('active', keysMode === 'pads');
   $('keyboard-wrap').classList.toggle('hidden', keysMode !== 'keys');
   $('piano-toolbar').classList.toggle('hidden', keysMode !== 'keys');
+  if ($('step-keys-wrap')) $('step-keys-wrap').classList.toggle('hidden', keysMode !== 'stepkeys');
   $('live-pads-wrap').classList.toggle('hidden', keysMode !== 'pads');
   $('scale-controls').classList.toggle('hidden', keysMode !== 'keys');
+
+  const hint = $('keys-hint');
+  if (hint) {
+    if (keysMode === 'stepkeys') {
+      hint.innerHTML = 'FM-1 16-Step mode: Tap keys 1–16 to toggle steps · Long-press a key to select it for P-Lock / chord editing · Turn K1–K4 above to tweak sound. Desktop: <strong>1–8</strong> &amp; <strong>Q–I</strong>.';
+    } else if (keysMode === 'pads') {
+      hint.innerHTML = 'Tap the 6 drum pads to perform live · Turn on <strong>REC</strong> to overdub into the current pattern. Desktop: A S D F G H.';
+    } else {
+      hint.innerHTML = 'Scroll keys freely (or tap <strong>GLISS</strong> to slide across notes) · Tap lower on a key for higher velocity · Turn on <strong>REC</strong> to overdub. Desktop: A–K keys.';
+    }
+  }
+
   if (keysMode === 'pads') renderLivePads();
+  else if (keysMode === 'stepkeys') renderStepKeys();
   else renderKeyboard();
+}
+
+function renderStepKeys() {
+  const wrap = $('step-keys-wrap');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  const track = getSelectedTrack();
+  const ptn = getCurrentPattern();
+  const start = currentPage * 16;
+  const arr = track.isDrum ? ptn.tracks[track.id][track.selectedLane || 0] : ptn.tracks[track.id];
+  const fallbackNote = track.isDrum ? track.lanes[track.selectedLane || 0].note : track.defaultNote;
+  const keyLabels = ['1','2','3','4','5','6','7','8','Q','W','E','R','T','Y','U','I'];
+
+  for (let i = 0; i < 16; i++) {
+    const idx = start + i;
+    const step = arr[idx] || createStep(false, fallbackNote, 0.85, 100);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.step = String(idx);
+    btn.className = 'step-key-btn';
+    if (i % 4 === 0) btn.classList.add('beat-start');
+    if (step.active) btn.classList.add('active');
+    if (idx === selectedStepIdx) btn.classList.add('selected-edit');
+    if (hasStepLocks(step)) btn.classList.add('has-lock');
+    if (sequencer.displayStep === idx) btn.classList.add('playing');
+
+    const noteTxt = track.isDrum
+      ? (step.active ? track.lanes[track.selectedLane || 0].short : '·')
+      : (step.active ? formatStepNotes(step, track.defaultNote) : '—');
+    btn.innerHTML = `
+      <div class="step-key-head">
+        <span>${String(idx + 1).padStart(2, '0')}</span>
+        <span class="step-key-led"></span>
+      </div>
+      <div class="step-key-note">${noteTxt}</div>
+      <div class="step-key-sub">[${keyLabels[i]}]${step.prob < 100 ? ` · ${step.prob}%` : ''}</div>
+    `;
+
+    let pressTimer = null;
+    let longPressed = false;
+    btn.addEventListener('pointerdown', () => {
+      audio.unlock();
+      longPressed = false;
+      pressTimer = window.setTimeout(() => {
+        longPressed = true;
+        selectedStepIdx = idx;
+        renderStepKeys();
+        renderStepEditor();
+        showToast(`Selected Step ${String(idx + 1).padStart(2, '0')}`);
+      }, 320);
+    });
+    const cancel = () => { if (pressTimer) { window.clearTimeout(pressTimer); pressTimer = null; } };
+    btn.addEventListener('pointerleave', cancel);
+    btn.addEventListener('pointercancel', cancel);
+    btn.addEventListener('pointerup', () => {
+      cancel();
+      if (longPressed) return;
+      step.active = !step.active;
+      arr[idx] = step;
+      selectedStepIdx = idx;
+      if (step.active && !sequencer.isPlaying) {
+        if (track.isDrum) playDrumLane(track, track.selectedLane || 0, step.velocity || 0.85, false);
+        else auditionStepNotes(track, getStepNotes(step, track.defaultNote), step.velocity || 0.85);
+      }
+      scheduleSave();
+      renderStepKeys();
+      renderPatternBar();
+    });
+
+    wrap.appendChild(btn);
+  }
 }
 
 function getScaleNotes() {
@@ -1009,7 +1164,7 @@ function renderKeyboard() {
   const wrap = $('keyboard-wrap');
   wrap.innerHTML = '';
   const board = document.createElement('div');
-  board.className = 'piano-board';
+  board.className = `piano-board ${pianoGlissEnabled ? 'gliss-active' : ''}`;
 
   const startOctave = Math.max(1, Math.min(5, state.scale.octave));
   const whiteSemis = [0, 2, 4, 5, 7, 9, 11];
@@ -1082,17 +1237,19 @@ function renderKeyboard() {
     });
   }
 
-  // Multi-touch + glissando slide handling on the board
+  // Touch + optional glissando slide handling on the board
   board.addEventListener('pointerdown', (e) => {
     const target = e.target.closest('.piano-key');
     if (!target) return;
-    e.preventDefault();
-    board.setPointerCapture?.(e.pointerId);
+    if (pianoGlissEnabled) {
+      e.preventDefault();
+      board.setPointerCapture?.(e.pointerId);
+    }
     triggerPianoKey(target, e.clientY, e.pointerId);
   });
 
   board.addEventListener('pointermove', (e) => {
-    if (!activePointers.has(e.pointerId)) return;
+    if (!pianoGlissEnabled || !activePointers.has(e.pointerId)) return;
     const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('.piano-key');
     const prev = activePointers.get(e.pointerId);
     if (hit && hit !== prev && board.contains(hit)) {
@@ -1135,11 +1292,13 @@ function renderLivePads() {
 // --- PLAYER / PERFORMANCE FX VIEW ---
 
 const PERF_FX_DEFS = [
-  { key: 'lpf', name: 'LPF SWEEP', desc: 'Warm low-pass dip', color: '#f59e0b' },
-  { key: 'hpf', name: 'HPF CUT', desc: 'High-pass riser cut', color: '#38bdf8' },
+  { key: 'lpf', name: 'LPF SWEEP', desc: 'Resonant low-pass dive', color: '#f59e0b' },
+  { key: 'hpf', name: 'HPF CUT', desc: 'Resonant high-pass riser', color: '#38bdf8' },
   { key: 'gate', name: 'GATE', desc: '16th trance chopper', color: '#2dd4bf' },
-  { key: 'stutter', name: 'STUTTER', desc: '32nd repeat glitch', color: '#fb7185' },
-  { key: 'tapestop', name: 'TAPE STOP', desc: 'Turntable brake drop', color: '#a78bfa' },
+  { key: 'stutter', name: 'BEAT RPT', desc: 'Live 1/16 audio loop freeze', color: '#fb7185' },
+  { key: 'tapestop', name: 'TAPE STOP', desc: 'Real pitch & speed brake', color: '#a78bfa' },
+  { key: 'reverse', name: 'REVERSE', desc: 'Live backward audio grain', color: '#60a5fa' },
+  { key: 'crush', name: 'BITCRUSH', desc: 'Lo-fi sample-rate grit', color: '#f97316' },
   { key: 'vinyl', name: 'VINYL', desc: 'Crackle & tape warmth', color: '#fbbf24' },
   { key: 'revThrow', name: 'REV THROW', desc: 'Instant hall wash', color: '#4ade80' },
   { key: 'dlyThrow', name: 'DLY THROW', desc: 'Dub echo feedback burst', color: '#f472b6' }
@@ -1164,7 +1323,7 @@ function renderFxView() {
       });
     } else {
       const on = (e) => {
-        e.preventDefault();
+        if (e.pointerType === 'mouse') e.preventDefault();
         audio.unlock();
         audio.setPerfFx(def.key, true);
         pad.classList.add('active');
@@ -1422,7 +1581,24 @@ function bindEvents() {
     });
   });
 
-  // Skiff Hardware Modifier Buttons (SHIFT / BPM LOCK / THEME)
+  // Skiff Hardware Modifier Buttons (DECK / SHIFT / BPM LOCK / THEME)
+  const appShell = document.querySelector('.app-shell');
+  const deckBtn = $('btn-deck-toggle');
+  const isCompactMobile = () => window.innerWidth < 720 || window.innerHeight < 520;
+  let deckOpen = !isCompactMobile();
+  const syncDeckUI = () => {
+    if (appShell) appShell.classList.toggle('deck-collapsed', !deckOpen);
+    if (deckBtn) deckBtn.classList.toggle('active', deckOpen);
+  };
+  syncDeckUI();
+  if (deckBtn) {
+    deckBtn.addEventListener('click', () => {
+      deckOpen = !deckOpen;
+      syncDeckUI();
+      showToast(deckOpen ? 'OLED & K1–K4 deck shown' : 'Deck hidden — more play space');
+    });
+  }
+
   $('btn-shift').addEventListener('click', () => {
     shiftActive = !shiftActive;
     $('btn-shift').classList.toggle('active', shiftActive);
@@ -1656,29 +1832,41 @@ function bindEvents() {
     showToast(`Display: ${m}`);
   });
 
-  // One-tap Note Octave +/- & Ratchet & Arp controls
+  // One-tap Note Octave +/- & Chord Add & Ratchet & Arp controls
+  if ($('btn-chord-add-mode')) {
+    $('btn-chord-add-mode').addEventListener('click', () => {
+      chordAddMode = !chordAddMode;
+      $('btn-chord-add-mode').classList.toggle('active', chordAddMode);
+      showToast(chordAddMode ? 'CHORD ADD ON — tap notes to stack' : 'Single note replace mode');
+    });
+  }
+
   $('btn-step-oct-down').addEventListener('click', () => {
     const track = getSelectedTrack();
     if (track.isDrum) return;
     const { step } = getActiveStepRef();
-    step.note = Math.max(24, step.note - 12);
+    const nextNotes = getStepNotes(step, track.defaultNote).map((n) => Math.max(24, n - 12));
+    step.note = nextNotes[0];
+    if (nextNotes.length > 1) step.notes = nextNotes;
     step.active = true;
-    audio.unlock();
-    audio.trigger(track, step.note, step.velocity || 0.85);
+    auditionStepNotes(track, nextNotes, step.velocity || 0.85);
     scheduleSave();
     renderSeqView();
+    if (keysMode === 'stepkeys') renderStepKeys();
   });
 
   $('btn-step-oct-up').addEventListener('click', () => {
     const track = getSelectedTrack();
     if (track.isDrum) return;
     const { step } = getActiveStepRef();
-    step.note = Math.min(96, step.note + 12);
+    const nextNotes = getStepNotes(step, track.defaultNote).map((n) => Math.min(96, n + 12));
+    step.note = nextNotes[0];
+    if (nextNotes.length > 1) step.notes = nextNotes;
     step.active = true;
-    audio.unlock();
-    audio.trigger(track, step.note, step.velocity || 0.85);
+    auditionStepNotes(track, nextNotes, step.velocity || 0.85);
     scheduleSave();
     renderSeqView();
+    if (keysMode === 'stepkeys') renderStepKeys();
   });
 
   document.querySelectorAll('#step-ratchet-btns [data-ratchet]').forEach((btn) => {
@@ -1773,15 +1961,30 @@ function bindEvents() {
     else playLiveNote(track, track.defaultNote, 0.9, false);
   });
 
-  // Keys / Pads switch & touch piano toolbar
+  // Keys / 16 Step / Pads switch & touch piano toolbar
   $('btn-mode-keys').addEventListener('click', () => {
     keysMode = 'keys';
     syncKeysModeForTrack();
   });
+  if ($('btn-mode-stepkeys')) {
+    $('btn-mode-stepkeys').addEventListener('click', () => {
+      keysMode = 'stepkeys';
+      syncKeysModeForTrack();
+    });
+  }
   $('btn-mode-pads').addEventListener('click', () => {
     keysMode = 'pads';
     syncKeysModeForTrack();
   });
+  if ($('btn-piano-gliss')) {
+    $('btn-piano-gliss').addEventListener('click', () => {
+      pianoGlissEnabled = !pianoGlissEnabled;
+      $('btn-piano-gliss').textContent = pianoGlissEnabled ? 'GLISS' : 'SCROLL';
+      $('btn-piano-gliss').classList.toggle('active', pianoGlissEnabled);
+      renderKeyboard();
+      showToast(pianoGlissEnabled ? 'GLISS ON — slide across keys' : 'SCROLL ON — swipe freely over keys');
+    });
+  }
   $('btn-touch-mono').addEventListener('click', () => {
     touchMono = !touchMono;
     $('btn-touch-mono').textContent = touchMono ? 'MONO' : 'POLY';
@@ -1999,6 +2202,7 @@ function bindEvents() {
     k: 12, o: 13, l: 14, p: 15, ';': 16
   };
   const padKeys = ['a', 's', 'd', 'f', 'g', 'h'];
+  const stepKeyMap = ['1','2','3','4','5','6','7','8','q','w','e','r','t','y','u','i'];
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     if (e.code === 'Space') {
@@ -2008,6 +2212,27 @@ function bindEvents() {
     }
     const k = e.key.toLowerCase();
     const track = getSelectedTrack();
+    if (currentView === 'keys' && keysMode === 'stepkeys') {
+      const sOff = stepKeyMap.indexOf(k);
+      if (sOff !== -1) {
+        const idx = currentPage * 16 + sOff;
+        const ptn = getCurrentPattern();
+        const arr = track.isDrum ? ptn.tracks[track.id][track.selectedLane || 0] : ptn.tracks[track.id];
+        const fallback = track.isDrum ? track.lanes[track.selectedLane || 0].note : track.defaultNote;
+        const step = arr[idx] || createStep(false, fallback, 0.85, 100);
+        step.active = !step.active;
+        arr[idx] = step;
+        selectedStepIdx = idx;
+        if (step.active && !sequencer.isPlaying) {
+          if (track.isDrum) playDrumLane(track, track.selectedLane || 0, step.velocity || 0.85, false);
+          else auditionStepNotes(track, getStepNotes(step, track.defaultNote), step.velocity || 0.85);
+        }
+        scheduleSave();
+        renderStepKeys();
+        renderPatternBar();
+        return;
+      }
+    }
     if (track.isDrum || keysMode === 'pads') {
       const idx = padKeys.indexOf(k);
       if (idx !== -1) playDrumLane(state.tracks[0], idx, 0.9, true);

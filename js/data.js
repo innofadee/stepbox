@@ -33,12 +33,42 @@ export function midiToName(midi) {
   return `${n}${o}`;
 }
 
-export function createStep(active = false, note = 60, velocity = 0.85, prob = 100, ratchet = 1, locks = null) {
+export function createStep(active = false, note = 60, velocity = 0.85, prob = 100, ratchet = 1, locks = null, notes = null) {
   const step = { active, note, velocity, prob, ratchet };
+  if (Array.isArray(notes) && notes.length > 0) {
+    step.notes = [...new Set(notes.map((n) => Math.max(0, Math.min(127, Math.round(n)))))].sort((a, b) => a - b);
+    step.note = step.notes[0];
+  }
   if (locks && typeof locks === 'object' && Object.keys(locks).length > 0) {
     step.locks = { ...locks };
   }
   return step;
+}
+
+export function getStepNotes(step, fallbackNote = 60) {
+  if (!step) return [fallbackNote];
+  if (Array.isArray(step.notes) && step.notes.length > 0) return step.notes;
+  const n = typeof step.note === 'number' ? step.note : fallbackNote;
+  return [n];
+}
+
+export const CHORD_VOICINGS = [
+  { id: 'single', label: '1 NOTE', intervals: [0] },
+  { id: '5th', label: '5th', intervals: [0, 7] },
+  { id: 'min', label: 'm', intervals: [0, 3, 7] },
+  { id: 'maj', label: 'M', intervals: [0, 4, 7] },
+  { id: 'sus2', label: 'sus2', intervals: [0, 2, 7] },
+  { id: 'sus4', label: 'sus4', intervals: [0, 5, 7] },
+  { id: 'min7', label: 'm7', intervals: [0, 3, 7, 10] },
+  { id: 'maj7', label: 'M7', intervals: [0, 4, 7, 11] },
+  { id: 'dom7', label: '7', intervals: [0, 4, 7, 10] },
+  { id: 'add9', label: 'add9', intervals: [0, 4, 7, 14] }
+];
+
+export function formatStepNotes(step, fallbackNote = 60) {
+  const notes = getStepNotes(step, fallbackNote);
+  if (notes.length <= 1) return midiToName(notes[0]);
+  return `${midiToName(notes[0])}+${notes.length - 1}`;
 }
 
 export function hasStepLocks(step) {
@@ -161,7 +191,9 @@ export function createDemoProject() {
 
   setSteps(pA.tracks[1], [0, 3, 6, 8, 10, 14], [45, 45, 48, 43, 45, 50], [0.92, 0.72, 0.82, 0.85, 0.76, 0.84]); // Bass
   setSteps(pA.tracks[2], [2, 7, 10, 13], [69, 72, 67, 64], [0.72, 0.66, 0.78, 0.68], 85); // FM Bell
-  setSteps(pA.tracks[3], [0, 8], [57, 55], [0.68, 0.64]); // Pad
+  // Pad chords (Am7 -> Gmaj)
+  pA.tracks[3][0] = createStep(true, 57, 0.62, 100, 1, null, [57, 60, 64, 67]);
+  pA.tracks[3][8] = createStep(true, 55, 0.58, 100, 1, null, [55, 59, 62, 67]);
   setSteps(pA.tracks[5], [1, 5, 9, 13], [60, 64, 67, 72], [0.56, 0.62, 0.58, 0.66], 82); // Pluck
 
   // Pattern B — variation

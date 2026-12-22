@@ -1,16 +1,23 @@
-import { SCALES } from './data.js';
+import { SCALES, getStepNotes } from './data.js';
 
-function buildArpNotes(baseNote, arp, scale) {
-  const intervals = SCALES[scale?.type]?.intervals || SCALES.minor.intervals;
+function buildArpNotes(baseNotes, arp, scale) {
+  const notesArr = Array.isArray(baseNotes) && baseNotes.length > 0 ? baseNotes : [60];
   const octaves = arp?.octaves === 2 ? 2 : 1;
-  // Build a chord/arpeggio stack relative to the baseNote using scale degrees
-  const chordDegrees = [0, 2, 4]; // triad in current scale
-  const pool = [];
-  for (let oct = 0; oct < octaves; oct++) {
-    chordDegrees.forEach((deg) => {
-      const iv = intervals[deg % intervals.length] + Math.floor(deg / intervals.length) * 12;
-      pool.push(baseNote + oct * 12 + iv);
-    });
+  let pool = [];
+  if (notesArr.length > 1) {
+    for (let oct = 0; oct < octaves; oct++) {
+      notesArr.forEach((n) => pool.push(n + oct * 12));
+    }
+  } else {
+    const baseNote = notesArr[0];
+    const intervals = SCALES[scale?.type]?.intervals || SCALES.minor.intervals;
+    const chordDegrees = [0, 2, 4]; // triad in current scale
+    for (let oct = 0; oct < octaves; oct++) {
+      chordDegrees.forEach((deg) => {
+        const iv = intervals[deg % intervals.length] + Math.floor(deg / intervals.length) * 12;
+        pool.push(baseNote + oct * 12 + iv);
+      });
+    }
   }
   const mode = arp?.mode || 'up';
   if (mode === 'down') return [...pool].reverse();
@@ -164,14 +171,15 @@ export class Sequencer {
       if (!step || !step.active) return;
       if (step.prob < 100 && Math.random() * 100 > step.prob) return;
 
-      const note = typeof step.note === 'number' ? step.note : track.defaultNote;
+      const stepNotes = getStepNotes(step, track.defaultNote);
       const baseVel = typeof step.velocity === 'number' ? step.velocity : 0.85;
+      const polyScale = stepNotes.length > 1 ? 1 / Math.sqrt(stepNotes.length) : 1;
       const lockedTrack = (step.locks && typeof step.locks === 'object')
         ? { ...track, ...step.locks }
         : track;
 
       if (track.arp && track.arp.enabled) {
-        const seqNotes = buildArpNotes(note, track.arp, state.scale);
+        const seqNotes = buildArpNotes(stepNotes, track.arp, state.scale);
         const count = Math.max(2, Math.min(4, track.arp.rate || 3));
         const subDur = stepDur / count;
         for (let r = 0; r < count; r++) {
@@ -193,12 +201,14 @@ export class Sequencer {
       for (let r = 0; r < ratch; r++) {
         const subVel = velJitter(r === 0 ? baseVel : baseVel * Math.max(0.5, 0.88 - r * 0.12));
         const subTime = Math.max(this.audio.currentTime, time + r * subDur + jitter());
-        this.audio.trigger(lockedTrack, note, subVel, subTime);
-        if (this.midi.enabled && track.midiEnabled) {
-          window.setTimeout(() => {
-            this.midi.sendNote(track.midiChannel, note + (lockedTrack.tune || 0), subVel, 100);
-          }, Math.max(0, delayMs + r * subDur * 1000));
-        }
+        stepNotes.forEach((n) => {
+          this.audio.trigger(lockedTrack, n, subVel * polyScale, subTime);
+          if (this.midi.enabled && track.midiEnabled) {
+            window.setTimeout(() => {
+              this.midi.sendNote(track.midiChannel, n + (lockedTrack.tune || 0), subVel, 100);
+            }, Math.max(0, delayMs + r * subDur * 1000));
+          }
+        });
       }
     });
 

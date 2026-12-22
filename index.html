@@ -48,11 +48,12 @@
       </div>
 
       <div class="transport-meta">
+        <button id="btn-deck-toggle" class="status-pill btn-hw-mod active" type="button" title="Show or hide OLED &amp; K1-K4 deck">DECK</button>
         <button id="btn-shift" class="status-pill btn-hw-mod" type="button" title="Toggle SHIFT layer for K1-K4">SHIFT</button>
         <button id="btn-bpm-lock" class="status-pill btn-hw-mod" type="button" title="Lock BPM to prevent accidental tempo changes">LOCK</button>
         <button id="btn-theme" class="status-pill btn-hw-mod" type="button" title="Cycle Skiff theme (Crypt / Neon / Quark)">CRYPT</button>
-        <span id="save-status" class="status-pill">SAVED</span>
-        <button id="midi-pill" class="status-pill status-midi" type="button">MIDI OFF</button>
+        <span id="save-status" class="status-pill save-pill">SAVED</span>
+        <button id="midi-pill" class="status-pill status-midi" type="button">MIDI</button>
       </div>
     </header>
 
@@ -132,15 +133,17 @@
               <span id="edit-step-hint" class="hint-text">Tap pad to toggle · Long-press to edit vel / prob</span>
               <button id="btn-step-edit-toggle" class="btn-chip" type="button">TOGGLE</button>
             </div>
-            <!-- Quick One-Tap Scale Note Picker (melodic tracks) -->
+            <!-- Quick One-Tap Scale Note & Chord Picker (melodic tracks) -->
             <div id="step-note-row" class="note-picker-wrap">
               <div class="note-picker-head">
-                <span class="strip-label">NOTE: <strong id="step-note-val">C2</strong></span>
+                <span class="strip-label">NOTES: <strong id="step-note-val">C2</strong></span>
                 <div class="mode-switch">
+                  <button id="btn-chord-add-mode" class="btn-chip" type="button" title="Toggle adding/removing notes to build a custom chord">+ CHORD</button>
                   <button id="btn-step-oct-down" class="btn-chip" type="button">OCT −</button>
                   <button id="btn-step-oct-up" class="btn-chip" type="button">OCT +</button>
                 </div>
               </div>
+              <div id="step-chord-strip" class="step-chord-strip" aria-label="One-tap chord voicing selector"></div>
               <div id="step-note-strip" class="step-note-strip" aria-label="Quick note selector"></div>
             </div>
             <div class="step-editor-controls">
@@ -248,6 +251,7 @@
               <h2 id="keys-title" class="panel-title">KEYS &amp; PADS</h2>
               <div class="mode-switch">
                 <button id="btn-mode-keys" class="btn-chip active" type="button">KEYS</button>
+                <button id="btn-mode-stepkeys" class="btn-chip" type="button">16 STEP</button>
                 <button id="btn-mode-pads" class="btn-chip" type="button">6 PADS</button>
               </div>
             </div>
@@ -261,14 +265,16 @@
           </div>
 
           <div id="piano-toolbar" class="piano-toolbar">
+            <button id="btn-piano-gliss" class="btn-chip" type="button" title="Toggle slide/glissando vs touch scroll">SCROLL</button>
             <button id="btn-touch-mono" class="btn-chip" type="button">POLY</button>
             <button id="btn-touch-vel" class="btn-chip active" type="button">TOUCH VEL</button>
             <button id="btn-scale-glow" class="btn-chip active" type="button">SCALE GLOW</button>
             <button id="btn-piano-hold" class="btn-chip" type="button">HOLD</button>
           </div>
           <div id="keyboard-wrap" class="keyboard-wrap piano-scroll"></div>
+          <div id="step-keys-wrap" class="step-keys-wrap hidden" aria-label="FM-1 style 16-step keyboard editor"></div>
           <div id="live-pads-wrap" class="live-pads-wrap hidden"></div>
-          <p class="view-hint">Slide across keys for glissando · Tap lower on a key for higher velocity · Turn on <strong>REC</strong> to overdub into the sequencer. Desktop keys: A S D F G H J K / W E T Y U.</p>
+          <p id="keys-hint" class="view-hint">Scroll keys freely (or tap <strong>GLISS</strong> to slide across notes) · Tap lower on a key for higher velocity · Turn on <strong>REC</strong> to overdub. Desktop: A–K keys, or switch to <strong>16 STEP</strong> (1–8 / Q–I).</p>
         </section>
 
         <!-- PLAYER / PERFORMANCE FX VIEW -->

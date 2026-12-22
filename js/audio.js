@@ -51,8 +51,27 @@ export class AudioEngine {
     this.perfLpf = null;
     this.perfHpf = null;
     this.perfGate = null;
+    this.perfProc = null;
     this.gateTimer = null;
     this.stutterTimer = null;
+
+    // Live Ring-Buffer FX state (Tape Stop / Beat Repeat / Reverse / Bitcrush)
+    this.fxRingSize = 131072; // ~2.7s @ 48kHz stereo
+    this.fxRingL = new Float32Array(this.fxRingSize);
+    this.fxRingR = new Float32Array(this.fxRingSize);
+    this.fxWritePos = 0;
+    this.fxReadPos = 0;
+    this.tapeRate = 1.0;
+    this.tapeActive = false;
+    this.repeatActive = false;
+    this.repeatLen = 11025;
+    this.repeatStart = 0;
+    this.reverseActive = false;
+    this.reversePos = 0;
+    this.crushActive = false;
+    this.crushHoldL = 0;
+    this.crushHoldR = 0;
+    this.crushCounter = 0;
 
     this.fxState = {
       master: 0.84,
@@ -74,6 +93,8 @@ export class AudioEngine {
       gate: false,
       tapestop: false,
       stutter: false,
+      reverse: false,
+      crush: false,
       vinyl: false,
       revThrow: false,
       dlyThrow: false
@@ -224,7 +245,17 @@ export class AudioEngine {
     this.vinylFilter.connect(this.perfLpf);
     this.perfLpf.connect(this.perfHpf);
     this.perfHpf.connect(this.perfGate);
-    this.perfGate.connect(this.compressor);
+
+    // Real-time buffer FX node: Tape Stop, Beat Repeat, Reverse, Bitcrush
+    if (typeof this.ctx.createScriptProcessor === 'function') {
+      this.perfProc = this.ctx.createScriptProcessor(1024, 2, 2);
+      this.perfProc.onaudioprocess = (ev) => this._processBufferFx(ev);
+      this.perfGate.connect(this.perfProc);
+      this.perfProc.connect(this.compressor);
+    } else {
+      this.perfGate.connect(this.compressor);
+    }
+
     this.compressor.connect(this.analyser);
     this.analyser.connect(this.masterGain);
     this.masterGain.connect(this.ctx.destination);
@@ -301,25 +332,109 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
 
     if (key === 'lpf') {
-      this.perfLpf.frequency.setTargetAtTime(active ? 680 : 20000, now, 0.04);
+      this.perfLpf.Q.setTargetAtTime(active ? 5.5 : 1.0, now, 0.03);
+      this.perfLpf.frequency.setTargetAtTime(active ? 420 : 20000, now, 0.09);
     } else if (key === 'hpf') {
-      this.perfHpf.frequency.setTargetAtTime(active ? 1150 : 20, now, 0.04);
+      this.perfHpf.Q.setTargetAtTime(active ? 4.8 : 1.0, now, 0.03);
+      this.perfHpf.frequency.setTargetAtTime(active ? 1450 : 20, now, 0.08);
     } else if (key === 'tapestop') {
-      if (active) {
-        this.perfLpf.frequency.cancelScheduledValues(now);
-        this.perfLpf.frequency.setTargetAtTime(220, now, 0.16);
-        this.perfGate.gain.cancelScheduledValues(now);
-        this.perfGate.gain.setTargetAtTime(0.001, now, 0.2);
-      } else {
-        this.perfLpf.frequency.setTargetAtTime(this.perfFx.lpf ? 680 : 20000, now, 0.08);
-        this.perfGate.gain.setTargetAtTime(1.0, now, 0.05);
+      if (active && !this.tapeActive) {
+        this.fxReadPos = this.fxWritePos;
       }
-    } else if (key === 'gate') {
-      this._syncGateTimers();
+      this.tapeActive = active;
+      if (!active) {
+        this.tapeRate = 1.0;
+        if (!this.perfFx.lpf) this.perfLpf.frequency.setTargetAtTime(20000, now, 0.06);
+      }
     } else if (key === 'stutter') {
+      if (active && !this.repeatActive) {
+        const sr = this.ctx.sampleRate || 48000;
+        const sixteenthSec = (60 / Math.max(40, this.currentBpm)) / 4;
+        this.repeatLen = Math.max(2048, Math.min(this.fxRingSize / 2, Math.floor(sr * sixteenthSec)));
+        this.repeatStart = (this.fxWritePos - this.repeatLen + this.fxRingSize) % this.fxRingSize;
+        this.fxReadPos = 0;
+      }
+      this.repeatActive = active;
+      this._syncGateTimers();
+    } else if (key === 'reverse') {
+      if (active && !this.reverseActive) {
+        this.reversePos = this.fxWritePos;
+      }
+      this.reverseActive = active;
+    } else if (key === 'crush') {
+      this.crushActive = active;
+    } else if (key === 'gate') {
       this._syncGateTimers();
     } else if (key === 'vinyl' || key === 'revThrow' || key === 'dlyThrow') {
       this.updateFx(this.fxState, this.currentBpm);
+    }
+  }
+
+  _processBufferFx(ev) {
+    const inL = ev.inputBuffer.getChannelData(0);
+    const inR = ev.inputBuffer.numberOfChannels > 1 ? ev.inputBuffer.getChannelData(1) : inL;
+    const outL = ev.outputBuffer.getChannelData(0);
+    const outR = ev.outputBuffer.getChannelData(1);
+    const size = this.fxRingSize;
+    const ringL = this.fxRingL;
+    const ringR = this.fxRingR;
+    const len = inL.length;
+
+    const anyBufFx = this.tapeActive || this.repeatActive || this.reverseActive || this.crushActive;
+
+    for (let i = 0; i < len; i++) {
+      // Continuously capture incoming mix into ring buffer when not frozen in repeat
+      const w = this.fxWritePos;
+      if (!this.repeatActive) {
+        ringL[w] = inL[i];
+        ringR[w] = inR[i];
+        this.fxWritePos = (w + 1) % size;
+      }
+
+      if (!anyBufFx) {
+        outL[i] = inL[i];
+        outR[i] = inR[i];
+        continue;
+      }
+
+      let sL = inL[i];
+      let sR = inR[i];
+
+      if (this.tapeActive) {
+        const idx = ((Math.floor(this.fxReadPos) % size) + size) % size;
+        sL = ringL[idx];
+        sR = ringR[idx];
+        this.fxReadPos = (this.fxReadPos + this.tapeRate) % size;
+        this.tapeRate = Math.max(0.0, this.tapeRate - 0.000048);
+        if (this.tapeRate < 0.02) {
+          sL *= this.tapeRate * 50;
+          sR *= this.tapeRate * 50;
+        }
+      } else if (this.repeatActive) {
+        const idx = (this.repeatStart + Math.floor(this.fxReadPos)) % size;
+        sL = ringL[idx];
+        sR = ringR[idx];
+        this.fxReadPos = (this.fxReadPos + 1) % this.repeatLen;
+      } else if (this.reverseActive) {
+        const idx = ((this.reversePos % size) + size) % size;
+        sL = ringL[idx];
+        sR = ringR[idx];
+        this.reversePos = (this.reversePos - 1 + size) % size;
+      }
+
+      if (this.crushActive) {
+        this.crushCounter = (this.crushCounter + 1) % 7; // ~7kHz lo-fi crunch
+        if (this.crushCounter === 0) {
+          const levels = 12; // ~4-5 bit grit
+          this.crushHoldL = Math.round(sL * levels) / levels;
+          this.crushHoldR = Math.round(sR * levels) / levels;
+        }
+        sL = this.crushHoldL;
+        sR = this.crushHoldR;
+      }
+
+      outL[i] = sL;
+      outR[i] = sR;
     }
   }
 
@@ -334,30 +449,20 @@ export class AudioEngine {
     }
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    if (!this.perfFx.gate && !this.perfFx.stutter) {
-      if (!this.perfFx.tapestop) this.perfGate.gain.setTargetAtTime(1.0, now, 0.02);
+    if (!this.perfFx.gate) {
+      this.perfGate.gain.setTargetAtTime(1.0, now, 0.015);
       return;
     }
 
-    if (this.perfFx.stutter) {
-      const ms = Math.max(35, (60000 / this.currentBpm) / 8); // 32nd-note chop
-      let open = true;
-      this.stutterTimer = window.setInterval(() => {
-        if (!this.ctx) return;
-        open = !open;
-        this.perfGate.gain.setTargetAtTime(open ? 1.0 : 0.02, this.ctx.currentTime, 0.004);
-      }, ms);
-    } else if (this.perfFx.gate) {
-      const ms = Math.max(55, (60000 / this.currentBpm) / 4); // 16th-note trance gate
-      let step = 0;
-      const pattern = [1, 0, 1, 0, 1, 1, 0, 1];
-      this.gateTimer = window.setInterval(() => {
-        if (!this.ctx) return;
-        const g = pattern[step % pattern.length] ? 1.0 : 0.04;
-        step++;
-        this.perfGate.gain.setTargetAtTime(g, this.ctx.currentTime, 0.006);
-      }, ms);
-    }
+    const ms = Math.max(55, (60000 / this.currentBpm) / 4); // 16th-note trance gate
+    let step = 0;
+    const pattern = [1, 0, 1, 0, 1, 1, 0, 1];
+    this.gateTimer = window.setInterval(() => {
+      if (!this.ctx) return;
+      const g = pattern[step % pattern.length] ? 1.0 : 0.04;
+      step++;
+      this.perfGate.gain.setTargetAtTime(g, this.ctx.currentTime, 0.005);
+    }, ms);
   }
 
   _calcDelaySeconds(bpm, beatMult) {
