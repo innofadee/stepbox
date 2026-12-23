@@ -3938,3 +3938,32 @@ input[type="range"]::-moz-range-thumb {
   align-items: center !important;
   justify-content: center;
 }
+
+/* 7-Track Rail (T1 Drums + T2-T6 Synths + T7 Vocal) */
+.track-list {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+@media (max-width: 719px) {
+  .track-list {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .track-pill {
+    padding: 4px 3px;
+  }
+  .track-ms-btn {
+    min-width: 18px;
+    padding: 2px 3px;
+    font-size: 0.54rem;
+  }
+  .track-name {
+    font-size: 0.54rem;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .track-list {
+    grid-template-columns: 1fr;
+  }
+}

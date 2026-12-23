@@ -163,7 +163,7 @@ export class MiniDisplay {
     // 6-track micro level bars on right
     const barAreaX = w - 76;
     const barW = 9;
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < state.tracks.length; i++) {
       const lvl = Math.min(1, this.audio.trackLevels[i] || 0);
       const bx = barAreaX + i * 12;
       const maxBh = h - 4;

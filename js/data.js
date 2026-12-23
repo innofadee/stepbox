@@ -3,7 +3,7 @@ import { DRUM_KITS, DRUM_LANE_DEFS, SYNTH_ENGINES, SYNTH_PRESETS } from './prese
 export { DRUM_LANE_DEFS, SYNTH_ENGINES };
 
 export const MAX_STEPS = 64;
-export const NUM_TRACKS = 6;
+export const NUM_TRACKS = 7;
 export const NUM_PATTERNS = 8;
 export const PATTERN_NAMES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
@@ -132,6 +132,41 @@ function makeSynthTrack(id, name, short, color, presetId, midiChannel) {
   };
 }
 
+export function createVocalTrack() {
+  return {
+    id: 6,
+    name: 'VOCAL',
+    short: 'VOC',
+    isDrum: false,
+    isVocal: true,
+    engine: 'sampler',
+    presetId: 'vocal-sampler',
+    presetName: 'Vocal Sampler',
+    color: '#ff4f9a',
+    mute: false,
+    solo: false,
+    level: 0.88,
+    pan: 0,
+    tune: 0,
+    decay: 0.72,
+    filter: 0.86,
+    drive: 0.1,
+    reverb: 0.36,
+    delay: 0.22,
+    sampleRoot: 60,
+    sampleMode: 'gate',
+    sampleStart: 0,
+    sampleEnd: 1,
+    sampleGain: 1.25,
+    sampleFadeIn: 0.02,
+    sampleFadeOut: 0.04,
+    defaultNote: 60,
+    arp: { enabled: false, mode: 'up', octaves: 1, rate: 2 },
+    midiChannel: 7,
+    midiEnabled: false
+  };
+}
+
 export function createDefaultTracks() {
   const kit = DRUM_KITS[1]; // 909 Club starter kit
   const drumTrack = {
@@ -175,7 +210,8 @@ export function createDefaultTracks() {
     makeSynthTrack(2, 'FM', 'FM', '#a78bfa', 'fm-bell', 3),
     makeSynthTrack(3, 'PAD', 'PAD', '#4ade80', 'pad-juno', 4),
     makeSynthTrack(4, 'LEAD', 'LD', '#fb7185', 'lead-saw', 5),
-    makeSynthTrack(5, 'PLUCK', 'PLK', '#2dd4bf', 'pluck-house', 6)
+    makeSynthTrack(5, 'PLUCK', 'PLK', '#2dd4bf', 'pluck-house', 6),
+    createVocalTrack()
   ];
 }
 

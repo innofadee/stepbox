@@ -82,6 +82,7 @@ let upperOctave = Math.max(2, Math.min(5, lowerOctave + 1));
 const lastStepByTrack = new Map();
 const activePointers = new Map();
 let fxLatch = false;
+let fxXyPopEnabled = true;
 let shiftActive = false;
 const stagedMutes = new Map();
 let saveTimer = null;
@@ -2578,6 +2579,7 @@ function renderFxView() {
         pad.classList.add('active');
         holdTimer = window.setTimeout(() => {
           holdTimer = null;
+          if (!fxXyPopEnabled) return;
           openedModal = true;
           dragging = false;
           haptic(18);
@@ -3016,8 +3018,9 @@ function bindEvents() {
     splashTimer = window.setTimeout(() => dismissSplash(false), 1000);
   }
 
-  // Global custom select picker (replaces all native OS dropdown popups)
-  const openSelectModal = (sel) => {
+  // Global hold-slide-release custom select picker (works for quick taps too!)
+  let activeSelectState = null;
+  const openSelectModal = (sel, pointerId = null) => {
     const modal = $('app-select-modal');
     const titleEl = $('app-select-title');
     const listEl = $('app-select-list');
@@ -3027,31 +3030,75 @@ function bindEvents() {
       || 'SELECT';
     if (titleEl) titleEl.textContent = rawLabel.trim().toUpperCase();
     listEl.innerHTML = '';
+
+    const applyChoice = (val) => {
+      modal.classList.add('hidden');
+      activeSelectState = null;
+      if (sel.value !== val) {
+        sel.value = val;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    };
+
     Array.from(sel.options).forEach((opt) => {
       const btn = document.createElement('button');
       btn.type = 'button';
+      btn.dataset.val = opt.value;
       btn.className = `app-select-opt ${opt.value === sel.value ? 'active' : ''}`;
       btn.textContent = opt.textContent;
       if (opt.disabled) btn.disabled = true;
       btn.addEventListener('click', () => {
         haptic(6);
-        modal.classList.add('hidden');
-        if (sel.value !== opt.value) {
-          sel.value = opt.value;
-          sel.dispatchEvent(new Event('change', { bubbles: true }));
-        }
+        applyChoice(opt.value);
       });
       listEl.appendChild(btn);
     });
+
+    activeSelectState = {
+      sel,
+      modal,
+      listEl,
+      pointerId,
+      hoveredVal: null,
+      moved: false,
+      applyChoice
+    };
     modal.classList.remove('hidden');
   };
+
   document.addEventListener('pointerdown', (e) => {
     const sel = e.target.closest('select');
     if (!sel) return;
     e.preventDefault();
     sel.blur();
-    openSelectModal(sel);
+    openSelectModal(sel, e.pointerId);
   }, true);
+  document.addEventListener('pointermove', (e) => {
+    if (!activeSelectState || activeSelectState.pointerId !== e.pointerId) return;
+    const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('.app-select-opt');
+    if (hit && activeSelectState.listEl.contains(hit) && !hit.disabled) {
+      const val = hit.dataset.val;
+      if (val !== activeSelectState.hoveredVal) {
+        activeSelectState.hoveredVal = val;
+        activeSelectState.moved = true;
+        haptic(4);
+        activeSelectState.listEl.querySelectorAll('.app-select-opt').forEach((b) => {
+          b.classList.toggle('active', b === hit);
+        });
+      }
+    }
+  }, true);
+  const finishSelectDrag = (e) => {
+    if (!activeSelectState || activeSelectState.pointerId !== e.pointerId) return;
+    const st = activeSelectState;
+    st.pointerId = null;
+    if (st.moved && st.hoveredVal !== null) {
+      haptic(8);
+      st.applyChoice(st.hoveredVal);
+    }
+  };
+  document.addEventListener('pointerup', finishSelectDrag, true);
+  document.addEventListener('pointercancel', finishSelectDrag, true);
   document.addEventListener('mousedown', (e) => {
     const sel = e.target.closest('select');
     if (!sel) return;
@@ -3059,11 +3106,17 @@ function bindEvents() {
     sel.blur();
   }, true);
   if ($('btn-app-select-close')) {
-    $('btn-app-select-close').addEventListener('click', () => $('app-select-modal')?.classList.add('hidden'));
+    $('btn-app-select-close').addEventListener('click', () => {
+      activeSelectState = null;
+      $('app-select-modal')?.classList.add('hidden');
+    });
   }
   if ($('app-select-modal')) {
     $('app-select-modal').addEventListener('click', (e) => {
-      if (e.target === $('app-select-modal')) $('app-select-modal').classList.add('hidden');
+      if (e.target === $('app-select-modal')) {
+        activeSelectState = null;
+        $('app-select-modal').classList.add('hidden');
+      }
     });
   }
 
@@ -4112,11 +4165,15 @@ function bindEvents() {
     });
   }
 
-  // FX XY toggle button (opens centered XY pad; tap DONE to close)
+  // FX XY long-press pop-up toggle (ON = long-press opens centered XY pad; OFF = hold FX only)
   if ($('btn-fx-xy-open')) {
     $('btn-fx-xy-open').addEventListener('click', () => {
-      haptic(10);
-      openFxXyModal(PERF_FX_DEFS[0]); // LPF SWEEP XY centered on screen
+      fxXyPopEnabled = !fxXyPopEnabled;
+      $('btn-fx-xy-open').textContent = fxXyPopEnabled ? 'XY: ON' : 'XY: OFF';
+      $('btn-fx-xy-open').classList.toggle('active', fxXyPopEnabled);
+      $('btn-fx-xy-open').classList.toggle('btn-accent', fxXyPopEnabled);
+      haptic(8);
+      showToast(fxXyPopEnabled ? 'XY pop-up ON (long-press FX pad)' : 'XY pop-up OFF (hold FX cleanly)');
     });
   }
 
@@ -4438,7 +4495,7 @@ function meterLoop() {
     display.draw();
   }
   if (currentView === 'mix') {
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < state.tracks.length; i++) {
       const el = $(`meter-${i}`);
       if (el) el.style.width = `${Math.round(audio.trackLevels[i] * 100)}%`;
     }
