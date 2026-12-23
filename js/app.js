@@ -43,6 +43,7 @@ import {
   saveSampleRecord,
   trimAudioBuffer
 } from './samples.js';
+import { renderProjectToWavBlob } from './export.js';
 
 const state = loadProject();
 const audio = new AudioEngine();
@@ -1815,12 +1816,12 @@ function buildChordNotesForMode(rootNote, modeId) {
       const idx = degIdx + off;
       const octWrap = Math.floor(idx / ivs.length);
       const semi = ivs[idx % ivs.length];
-      return Math.max(24, Math.min(108, (baseOct + octWrap) * 12 + root + semi));
+      return Math.max(12, Math.min(108, (baseOct + octWrap) * 12 + root + semi));
     });
   }
   const voicing = CHORD_VOICINGS.find((v) => v.id === modeId);
   const intervals = voicing?.intervals || [0];
-  return intervals.map((iv) => Math.max(24, Math.min(108, rootNote + iv)));
+  return intervals.map((iv) => Math.max(12, Math.min(108, rootNote + iv)));
 }
 
 function getKeysChordNotes(rootNote, rowOctave = null) {
@@ -2154,14 +2155,14 @@ function renderKeyboard() {
   const splitBtn = $('btn-keys-split-chord');
   if (splitBtn) splitBtn.classList.toggle('active', keysSplitChord);
 
-  // Order O6 (top) down to O1 (bottom) so the lower keyboard ALWAYS has lower pitch!
+  // Order O7 (top) down to O0 (bottom) — full 8-octave range (C0–C8) with lower pitch always on bottom
   scroller.innerHTML = '';
   rail.innerHTML = '';
-  const octs = [6, 5, 4, 3, 2, 1];
+  const octs = [7, 6, 5, 4, 3, 2, 1, 0];
   const railBtns = new Map();
 
   const updateRailHighlight = (topOct) => {
-    const clampedTop = Math.max(2, Math.min(6, topOct));
+    const clampedTop = Math.max(1, Math.min(7, topOct));
     upperOctave = clampedTop;
     lowerOctave = clampedTop - 1;
     octs.forEach((o) => {
@@ -2172,7 +2173,7 @@ function renderKeyboard() {
   const getStepPx = () => (scroller.clientHeight / 2) + 3; // half height + half gap
 
   const snapToTopOct = (topOct, smooth = true) => {
-    const targetTopOct = Math.max(2, Math.min(6, topOct));
+    const targetTopOct = Math.max(1, Math.min(7, topOct));
     const idx = octs.indexOf(targetTopOct);
     if (idx < 0) return;
     const topPx = Math.max(0, idx * getStepPx());
@@ -2196,13 +2197,13 @@ function renderKeyboard() {
     rBtn.textContent = `O${o}`;
     rBtn.addEventListener('click', () => {
       haptic(6);
-      snapToTopOct(o === 1 ? 2 : o, true);
+      snapToTopOct(o === 0 ? 1 : o, true);
     });
     rail.appendChild(rBtn);
     railBtns.set(o, rBtn);
   });
 
-  // Swipe vertically on the left O6–O1 rail to smoothly scroll the keyboards
+  // Swipe vertically on the left O7–O0 rail to smoothly scroll the keyboards
   let railDragging = false;
   const pickRailOct = (clientY) => {
     const rect = rail.getBoundingClientRect();
@@ -2211,7 +2212,7 @@ function renderKeyboard() {
     const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
     scroller.scrollTop = ratio * maxScroll;
     const idx = Math.round(scroller.scrollTop / Math.max(10, getStepPx()));
-    updateRailHighlight(octs[Math.max(0, Math.min(4, idx))]);
+    updateRailHighlight(octs[Math.max(0, Math.min(octs.length - 2, idx))]);
   };
   rail.onpointerdown = (e) => {
     e.preventDefault();
@@ -2227,7 +2228,7 @@ function renderKeyboard() {
     scroller.classList.remove('rail-dragging');
     if (e && rail.hasPointerCapture?.(e.pointerId)) rail.releasePointerCapture(e.pointerId);
     const idx = Math.round(scroller.scrollTop / Math.max(10, getStepPx()));
-    snapToTopOct(octs[Math.max(0, Math.min(4, idx))], true);
+    snapToTopOct(octs[Math.max(0, Math.min(octs.length - 2, idx))], true);
   };
   rail.onpointerup = stopRail;
   rail.onpointercancel = stopRail;
@@ -2235,7 +2236,7 @@ function renderKeyboard() {
   scroller.onscroll = () => {
     if (railDragging) return;
     const idx = Math.round(scroller.scrollTop / Math.max(10, getStepPx()));
-    updateRailHighlight(octs[Math.max(0, Math.min(4, idx))]);
+    updateRailHighlight(octs[Math.max(0, Math.min(octs.length - 2, idx))]);
   };
 
   window.requestAnimationFrame(() => snapToTopOct(upperOctave, false));
@@ -4146,6 +4147,30 @@ function bindEvents() {
     stopLiveArp();
     audio.allNotesOff(0.06);
   };
+
+  if ($('btn-export-wav')) {
+    $('btn-export-wav').addEventListener('click', async () => {
+      const btn = $('btn-export-wav');
+      btn.disabled = true;
+      btn.textContent = 'RENDERING…';
+      try {
+        const blob = await renderProjectToWavBlob(state, audio.sampleBuffers);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const label = state.chainEnabled ? 'chain' : `ptn-${PATTERN_NAMES[state.currentPattern] || 'A'}`;
+        a.href = url;
+        a.download = `stepbox-${label}-${state.bpm}bpm.wav`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Exported WAV audio');
+      } catch (err) {
+        showToast(err?.message || 'WAV export failed');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'EXPORT WAV';
+      }
+    });
+  }
 
   $('btn-export-json').addEventListener('click', async () => {
     let payload;

@@ -3852,3 +3852,16 @@ input[type="range"]::-moz-range-thumb {
 .fx-xy-overlay {
   pointer-events: auto;
 }
+
+/* Compact O0–O7 rail in short landscape viewport */
+@media (orientation: landscape) and (max-height: 560px) {
+  .keys-oct-rail {
+    gap: 2px;
+    padding: 2px;
+    width: 30px;
+  }
+  .oct-rail-btn {
+    font-size: 0.54rem;
+    border-radius: 4px;
+  }
+}

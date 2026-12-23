@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stepbox-v37';
+const CACHE_NAME = 'stepbox-v39';
 const ASSETS = [
   './',
   './index.html',
@@ -16,6 +16,7 @@ const ASSETS = [
   './js/storage.js',
   './js/sequencer.js',
   './js/samples.js',
+  './js/export.js',
   './js/app.js'
 ];
 
