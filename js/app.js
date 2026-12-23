@@ -32,6 +32,7 @@ import {
 import {
   createSampleId,
   deleteSampleRecord,
+  detectRootMidi,
   drawWaveformPreview,
   encodeAudioBufferToWav,
   getSampleKeyForTrack,
@@ -64,6 +65,8 @@ let scaleGlowEnabled = true;
 let pianoHold = false;
 let liveArpEnabled = false;
 let keysChordId = 'single';
+let seqChordMode = 'single';
+let keysSplitChord = false;
 let drumViewMode = window.innerWidth < 720 ? 'pads' : 'matrix';
 const liveArpHeld = new Set();
 let liveArpTimer = null;
@@ -661,6 +664,7 @@ function renderTrackList() {
     el.style.setProperty('--tc', track.color);
     if (idx === state.selectedTrack) el.classList.add('selected');
     if (track.mute) el.classList.add('muted');
+    if (track.solo) el.classList.add('soloed');
     const isStaged = stagedMutes.has(idx);
     if (isStaged) el.classList.add('staged-mute');
     el.setAttribute('role', 'button');
@@ -668,13 +672,26 @@ function renderTrackList() {
 
     el.innerHTML = `
       <div class="track-pill-top">
-        <span class="track-num">T${idx + 1}${track.isDrum ? ' KIT' : ''}</span>
-        <button type="button" class="track-mute-btn ${track.mute ? 'muted' : ''} ${isStaged ? 'staged-mute' : ''}" data-mute="${idx}" aria-label="Mute ${track.name}">${isStaged ? '•' : 'M'}</button>
+        <span class="track-num">T${idx + 1}</span>
+        <div class="track-ms-group">
+          <button type="button" class="track-ms-btn ${track.mute ? 'muted' : ''} ${isStaged ? 'staged-mute' : ''}" data-mute="${idx}" aria-label="Mute ${track.name}">${isStaged ? '•' : 'M'}</button>
+          <button type="button" class="track-ms-btn ${track.solo ? 'soloed' : ''}" data-solo="${idx}" aria-label="Solo ${track.name}">S</button>
+        </div>
       </div>
       <div class="track-name">${track.name}</div>
     `;
 
     el.addEventListener('click', (e) => {
+      const soloBtn = e.target.closest('[data-solo]');
+      if (soloBtn) {
+        e.stopPropagation();
+        track.solo = !track.solo;
+        haptic(8);
+        scheduleSave();
+        renderTrackList();
+        renderMixer();
+        return;
+      }
       const muteBtn = e.target.closest('[data-mute]');
       if (muteBtn) {
         e.stopPropagation();
@@ -1250,6 +1267,14 @@ function renderMiniPianoLayer(board, startOct, track, step, stepNotes) {
       step.active = true;
       rememberStepInput(track, step);
       auditionStepNotes(track, next, step.velocity || 0.82);
+    } else if (seqChordMode !== 'single') {
+      const chordNotes = buildChordNotesForMode(note, seqChordMode);
+      if (chordNotes.length > 1) step.notes = chordNotes;
+      else delete step.notes;
+      step.note = chordNotes[0];
+      step.active = true;
+      rememberStepInput(track, step);
+      auditionStepNotes(track, chordNotes, step.velocity || 0.82);
     } else {
       delete step.notes;
       step.note = note;
@@ -1577,10 +1602,17 @@ function syncSamplerPanel() {
   setInp('sample-rel', relVal, `${relVal}%`);
 
   const recBtn = $('btn-sample-rec');
+  const isRecNow = Boolean(micRecorder && micRecorder.state === 'recording');
   if (recBtn) {
-    const isRecThis = Boolean(micRecorder && micRecorder.state === 'recording');
-    recBtn.classList.toggle('recording', isRecThis);
-    recBtn.textContent = isRecThis ? '■ STOP' : '● REC';
+    recBtn.classList.toggle('recording', isRecNow);
+    recBtn.textContent = isRecNow ? '■ STOP' : '● REC';
+  }
+
+  const waveWrap = $('sample-wave-wrap');
+  const waveBadge = $('sample-wave-badge');
+  if (waveWrap) waveWrap.classList.toggle('recording', isRecNow);
+  if (waveBadge) {
+    waveBadge.textContent = isRecNow ? '■ TAP TO STOP' : (buf ? '▶ TAP TO PLAY' : '● TAP TO REC');
   }
 
   drawWaveformPreview(
@@ -1680,14 +1712,39 @@ function renderEnginePicker(track) {
 
 function renderParamSliders(targetObj) {
   const isMelodic = !getSelectedTrack().isDrum;
+  const adsrBox = $('synth-adsr-box');
+  const adsrGrid = $('synth-adsr-grid');
+  if (adsrBox) adsrBox.classList.toggle('hidden', !isMelodic);
+  if (adsrGrid && isMelodic) {
+    adsrGrid.innerHTML = '';
+    const adsrDefs = [
+      { key: 'attack', label: 'A', min: 0, max: 1, step: 0.01, def: 0.01, fmt: (v) => `${Math.round(3 + v * 1200)}ms` },
+      { key: 'decay', label: 'D', min: 0, max: 1, step: 0.01, def: 0.45, fmt: (v) => `${Math.round(v * 100)}%` },
+      { key: 'sustain', label: 'S', min: 0.05, max: 1, step: 0.01, def: 0.72, fmt: (v) => `${Math.round(v * 100)}%` },
+      { key: 'release', label: 'R', min: 0, max: 1, step: 0.01, def: 0.14, fmt: (v) => `${Math.round(40 + v * 1800)}ms` }
+    ];
+    adsrDefs.forEach((d) => {
+      const val = targetObj[d.key] ?? d.def ?? 0;
+      const cell = document.createElement('div');
+      cell.className = 'knob-row';
+      cell.innerHTML = `
+        <label>${d.label} <span>${d.fmt(val)}</span></label>
+        <input type="range" min="${d.min}" max="${d.max}" step="${d.step}" value="${val}" />
+      `;
+      const input = cell.querySelector('input');
+      const span = cell.querySelector('span');
+      input.addEventListener('input', () => {
+        targetObj[d.key] = Number(input.value);
+        span.textContent = d.fmt(targetObj[d.key]);
+        scheduleSave();
+      });
+      adsrGrid.appendChild(cell);
+    });
+  }
+
   const defs = [
     { key: 'tune', label: 'TUNE', min: -12, max: 12, step: 1, fmt: (v) => `${v > 0 ? '+' : ''}${v} st` },
-    ...(isMelodic ? [{ key: 'attack', label: 'ATTACK', min: 0, max: 1, step: 0.01, def: 0.01, fmt: (v) => `${Math.round(3 + v * 1200)} ms` }] : []),
-    { key: 'decay', label: 'DECAY', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
-    ...(isMelodic ? [
-      { key: 'sustain', label: 'SUSTAIN', min: 0.05, max: 1, step: 0.01, def: 0.72, fmt: (v) => `${Math.round(v * 100)}%` },
-      { key: 'release', label: 'RELEASE', min: 0, max: 1, step: 0.01, def: 0.14, fmt: (v) => `${Math.round(40 + v * 1800)} ms` }
-    ] : []),
+    ...(!isMelodic ? [{ key: 'decay', label: 'DECAY', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` }] : []),
     { key: 'filter', label: 'FILTER / TONE', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
     { key: 'drive', label: 'DRIVE / MOD', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
     { key: 'reverb', label: 'REVERB SEND', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
@@ -1737,14 +1794,13 @@ function syncKeysArpBar() {
   }
 }
 
-function getKeysChordNotes(rootNote) {
-  if (keysChordId === 'scale-triad' || keysChordId === 'scale-7th') {
+function buildChordNotesForMode(rootNote, modeId) {
+  if (modeId === 'scale-triad' || modeId === 'scale-7th') {
     const { root, type } = state.scale;
     const ivs = SCALES[type]?.intervals || SCALES.minor.intervals;
     const pitchClass = ((rootNote - root) % 12 + 12) % 12;
     let degIdx = ivs.indexOf(pitchClass);
     if (degIdx === -1) {
-      // Snap to nearest lower scale degree
       let best = 0;
       let bestDist = 99;
       ivs.forEach((iv, i) => {
@@ -1754,7 +1810,7 @@ function getKeysChordNotes(rootNote) {
       degIdx = best;
     }
     const baseOct = Math.floor((rootNote - ivs[degIdx] - root) / 12);
-    const degrees = keysChordId === 'scale-7th' ? [0, 2, 4, 6] : [0, 2, 4];
+    const degrees = modeId === 'scale-7th' ? [0, 2, 4, 6] : [0, 2, 4];
     return degrees.map((off) => {
       const idx = degIdx + off;
       const octWrap = Math.floor(idx / ivs.length);
@@ -1762,9 +1818,17 @@ function getKeysChordNotes(rootNote) {
       return Math.max(24, Math.min(108, (baseOct + octWrap) * 12 + root + semi));
     });
   }
-  const voicing = CHORD_VOICINGS.find((v) => v.id === keysChordId);
+  const voicing = CHORD_VOICINGS.find((v) => v.id === modeId);
   const intervals = voicing?.intervals || [0];
   return intervals.map((iv) => Math.max(24, Math.min(108, rootNote + iv)));
+}
+
+function getKeysChordNotes(rootNote, rowOctave = null) {
+  if (keysSplitChord && rowOctave !== null && rowOctave <= lowerOctave) {
+    return [rootNote];
+  }
+  const mode = (keysSplitChord && keysChordId === 'single') ? 'scale-triad' : keysChordId;
+  return buildChordNotesForMode(rootNote, mode);
 }
 
 function syncKeysModeForTrack() {
@@ -1989,7 +2053,7 @@ function renderPianoRow(board, startOctave) {
     const note = Number(el.dataset.note);
     const vel = calcTouchVelocity(el, clientY);
     const track = getSelectedTrack();
-    const chordNotes = getKeysChordNotes(note);
+    const chordNotes = getKeysChordNotes(note, startOctave);
     if (touchMono) {
       keyEls.forEach((kEl) => kEl.classList.remove('pressed'));
       audio.allNotesOff(0.06);
@@ -2087,29 +2151,33 @@ function renderKeyboard() {
     lockBtn.classList.toggle('active', keysOctLock);
     lockBtn.textContent = keysOctLock ? 'OCT LOCK' : 'SWIPE ON';
   }
+  const splitBtn = $('btn-keys-split-chord');
+  if (splitBtn) splitBtn.classList.toggle('active', keysSplitChord);
 
-  // Build 6 snapping octave rows (O1..O6) once or on refresh
+  // Order O6 (top) down to O1 (bottom) so the lower keyboard ALWAYS has lower pitch!
   scroller.innerHTML = '';
   rail.innerHTML = '';
-  const octs = [1, 2, 3, 4, 5, 6];
-  const rowEls = new Map();
+  const octs = [6, 5, 4, 3, 2, 1];
   const railBtns = new Map();
 
-  const updateRailHighlight = (baseOct) => {
-    lowerOctave = Math.max(1, Math.min(5, baseOct));
-    upperOctave = lowerOctave + 1;
+  const updateRailHighlight = (topOct) => {
+    const clampedTop = Math.max(2, Math.min(6, topOct));
+    upperOctave = clampedTop;
+    lowerOctave = clampedTop - 1;
     octs.forEach((o) => {
-      railBtns.get(o)?.classList.toggle('active', o === lowerOctave || o === upperOctave);
+      railBtns.get(o)?.classList.toggle('active', o === upperOctave || o === lowerOctave);
     });
   };
 
-  const snapToOct = (oct, smooth = true) => {
-    const target = Math.max(1, Math.min(5, oct));
-    const el = rowEls.get(target);
-    if (el) {
-      scroller.scrollTo({ top: el.offsetTop, behavior: smooth ? 'smooth' : 'auto' });
-      updateRailHighlight(target);
-    }
+  const getStepPx = () => (scroller.clientHeight / 2) + 3; // half height + half gap
+
+  const snapToTopOct = (topOct, smooth = true) => {
+    const targetTopOct = Math.max(2, Math.min(6, topOct));
+    const idx = octs.indexOf(targetTopOct);
+    if (idx < 0) return;
+    const topPx = Math.max(0, idx * getStepPx());
+    scroller.scrollTo({ top: topPx, behavior: smooth ? 'smooth' : 'auto' });
+    updateRailHighlight(targetTopOct);
   };
 
   octs.forEach((o) => {
@@ -2121,7 +2189,6 @@ function renderKeyboard() {
     renderPianoRow(board, o);
     wrap.appendChild(board);
     scroller.appendChild(wrap);
-    rowEls.set(o, wrap);
 
     const rBtn = document.createElement('button');
     rBtn.type = 'button';
@@ -2129,46 +2196,49 @@ function renderKeyboard() {
     rBtn.textContent = `O${o}`;
     rBtn.addEventListener('click', () => {
       haptic(6);
-      snapToOct(o === 6 ? 5 : o, true);
+      snapToTopOct(o === 1 ? 2 : o, true);
     });
     rail.appendChild(rBtn);
     railBtns.set(o, rBtn);
   });
 
-  // Swipe vertically on the left O1–O6 rail to snap across octaves
+  // Swipe vertically on the left O6–O1 rail to smoothly scroll the keyboards
   let railDragging = false;
   const pickRailOct = (clientY) => {
     const rect = rail.getBoundingClientRect();
     if (!rect.height) return;
     const ratio = Math.max(0, Math.min(0.999, (clientY - rect.top) / rect.height));
-    const idx = Math.floor(ratio * octs.length);
-    const oct = octs[idx] ?? 2;
-    snapToOct(Math.min(5, oct), false);
+    const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    scroller.scrollTop = ratio * maxScroll;
+    const idx = Math.round(scroller.scrollTop / Math.max(10, getStepPx()));
+    updateRailHighlight(octs[Math.max(0, Math.min(4, idx))]);
   };
   rail.onpointerdown = (e) => {
     e.preventDefault();
     railDragging = true;
+    scroller.classList.add('rail-dragging');
     rail.setPointerCapture?.(e.pointerId);
     pickRailOct(e.clientY);
   };
   rail.onpointermove = (e) => { if (railDragging) pickRailOct(e.clientY); };
   const stopRail = (e) => {
+    if (!railDragging) return;
     railDragging = false;
+    scroller.classList.remove('rail-dragging');
     if (e && rail.hasPointerCapture?.(e.pointerId)) rail.releasePointerCapture(e.pointerId);
+    const idx = Math.round(scroller.scrollTop / Math.max(10, getStepPx()));
+    snapToTopOct(octs[Math.max(0, Math.min(4, idx))], true);
   };
   rail.onpointerup = stopRail;
   rail.onpointercancel = stopRail;
 
-  // Keep rail synced when user unlocks and swipes keyboards directly
   scroller.onscroll = () => {
-    const rowH = scroller.clientHeight / 2;
-    if (rowH > 10) {
-      const idx = Math.round(scroller.scrollTop / rowH);
-      updateRailHighlight(octs[Math.max(0, Math.min(4, idx))]);
-    }
+    if (railDragging) return;
+    const idx = Math.round(scroller.scrollTop / Math.max(10, getStepPx()));
+    updateRailHighlight(octs[Math.max(0, Math.min(4, idx))]);
   };
 
-  window.requestAnimationFrame(() => snapToOct(lowerOctave, false));
+  window.requestAnimationFrame(() => snapToTopOct(upperOctave, false));
 }
 
 function renderLivePads() {
@@ -2450,6 +2520,57 @@ function renderFxView() {
         }, 380);
       };
       const move = (e) => {
+        if (openedModal) {
+          // Track the SAME finger seamlessly on the pop-up XY visual overlay
+          const padEl = $('fx-xy-modal-pad');
+          const dotEl = $('fx-xy-modal-dot');
+          const readoutEl = $('fx-xy-modal-readout');
+          const dx = (e.clientX - startX) / 140;
+          const dy = (startY - e.clientY) / 140;
+          const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+          const vx = clamp(0.5 + dx * 0.5, 0, 1);
+          const vy = clamp(0.5 + dy * 0.5, 0, 1);
+          if (dotEl) {
+            dotEl.style.left = `${Math.round(vx * 100)}%`;
+            dotEl.style.top = `${Math.round((1 - vy) * 100)}%`;
+          }
+          if (padEl) {
+            padEl.style.setProperty('--accent', def.color);
+          }
+          if (def.key === 'lpf' && audio.perfLpf && audio.ctx) {
+            const f = Math.round(120 + vx * 5800);
+            const q = Number((0.7 + vy * 13).toFixed(1));
+            audio.perfLpf.frequency.setTargetAtTime(f, audio.ctx.currentTime, 0.02);
+            audio.perfLpf.Q.setTargetAtTime(q, audio.ctx.currentTime, 0.02);
+            if (readoutEl) readoutEl.textContent = `${f}Hz · Q ${q}`;
+          } else if (def.key === 'hpf' && audio.perfHpf && audio.ctx) {
+            const f = Math.round(180 + vx * 8800);
+            const q = Number((0.7 + vy * 11).toFixed(1));
+            audio.perfHpf.frequency.setTargetAtTime(f, audio.ctx.currentTime, 0.02);
+            audio.perfHpf.Q.setTargetAtTime(q, audio.ctx.currentTime, 0.02);
+            if (readoutEl) readoutEl.textContent = `${f}Hz · Q ${q}`;
+          } else if (def.key === 'revThrow') {
+            state.fx.reverbMix = Number(vx.toFixed(2));
+            state.fx.reverbDecay = Number((0.4 + vy * 4.1).toFixed(2));
+            audio.updateFx(state.fx, state.bpm);
+            if (readoutEl) readoutEl.textContent = `REV ${Math.round(vx * 100)}% · ${state.fx.reverbDecay.toFixed(1)}s`;
+          } else if (def.key === 'dlyThrow') {
+            state.fx.delayMix = Number(vx.toFixed(2));
+            state.fx.delayFeedback = Number((vy * 0.85).toFixed(2));
+            audio.updateFx(state.fx, state.bpm);
+            if (readoutEl) readoutEl.textContent = `DLY ${Math.round(vx * 100)}% · FB ${Math.round(vy * 85)}%`;
+          } else if (def.key === 'vinyl') {
+            state.fx.vinylAmount = Number(vy.toFixed(2));
+            audio.updateFx(state.fx, state.bpm);
+            if (readoutEl) readoutEl.textContent = `VNYL ${Math.round(vy * 100)}%`;
+          } else {
+            state.fx.modMix = Number(vx.toFixed(2));
+            state.fx.delayMix = Number(vy.toFixed(2));
+            audio.updateFx(state.fx, state.bpm);
+            if (readoutEl) readoutEl.textContent = `MOD ${Math.round(vx * 100)}% · DLY ${Math.round(vy * 100)}%`;
+          }
+          return;
+        }
         if (!dragging) return;
         const dx = (e.clientX - startX) / 110;
         const dy = (startY - e.clientY) / 110;
@@ -2492,7 +2613,17 @@ function renderFxView() {
       };
       const off = (e) => {
         if (holdTimer) { window.clearTimeout(holdTimer); holdTimer = null; }
-        if (openedModal) { openedModal = false; return; }
+        if (openedModal) {
+          openedModal = false;
+          if (e && pad.hasPointerCapture?.(e.pointerId)) pad.releasePointerCapture(e.pointerId);
+          $('fx-xy-modal')?.classList.add('hidden');
+          if (!fxLatch && audio.perfFx[def.key]) {
+            audio.setPerfFx(def.key, false);
+            pad.classList.remove('active');
+          }
+          scheduleSave();
+          return;
+        }
         if (!dragging) return;
         dragging = false;
         pad.classList.remove('xy-dragging');
@@ -3278,7 +3409,12 @@ function bindEvents() {
       targetObj.sampleName = name;
       if (!track.isDrum) {
         track.engine = 'sampler';
-        if (typeof track.sampleRoot !== 'number') track.sampleRoot = 60;
+        const detected = detectRootMidi(buf);
+        if (detected !== null) {
+          track.sampleRoot = detected;
+        } else if (typeof track.sampleRoot !== 'number') {
+          track.sampleRoot = 60;
+        }
         if (!targetObj.sampleMode) targetObj.sampleMode = 'gate';
       } else if (!targetObj.sampleMode) {
         targetObj.sampleMode = 'oneshot';
@@ -3380,6 +3516,38 @@ function bindEvents() {
     });
   }
 
+  if ($('sample-wave-wrap')) {
+    $('sample-wave-wrap').addEventListener('click', () => {
+      const track = getSelectedTrack();
+      const key = getActiveSampleId(track);
+      const buf = audio.getSampleBuffer(key);
+      if (micRecorder && micRecorder.state === 'recording') {
+        $('btn-sample-rec')?.click();
+      } else if (!buf) {
+        $('btn-sample-rec')?.click();
+      } else {
+        if (track.isDrum) playDrumLane(track, track.selectedLane || 0, 0.92, false);
+        else playLiveNote(track, track.sampleRoot ?? 60, 0.9, false);
+      }
+    });
+  }
+  if ($('btn-sample-detect')) {
+    $('btn-sample-detect').addEventListener('click', () => {
+      const track = getSelectedTrack();
+      if (track.isDrum) return;
+      const buf = audio.getSampleBuffer(getActiveSampleId(track));
+      if (!buf) { showToast('No active sample'); return; }
+      const detected = detectRootMidi(buf);
+      if (detected === null) {
+        showToast('Could not detect clear pitch');
+        return;
+      }
+      track.sampleRoot = detected;
+      scheduleSave();
+      syncSamplerPanel();
+      showToast(`Detected root: ${midiToName(detected)}`);
+    });
+  }
   if ($('btn-sample-play')) {
     $('btn-sample-play').addEventListener('click', () => {
       const track = getSelectedTrack();
@@ -3803,6 +3971,20 @@ function bindEvents() {
     });
   }
 
+  if ($('seq-chord-select')) {
+    $('seq-chord-select').value = seqChordMode;
+    $('seq-chord-select').addEventListener('change', (e) => {
+      seqChordMode = e.target.value;
+      showToast(seqChordMode === 'single' ? 'SEQ: single note' : `SEQ locked: ${seqChordMode === 'scale-7th' ? 'AUTO 7TH' : 'AUTO TRIAD'}`);
+    });
+  }
+  if ($('btn-keys-split-chord')) {
+    $('btn-keys-split-chord').addEventListener('click', () => {
+      keysSplitChord = !keysSplitChord;
+      $('btn-keys-split-chord').classList.toggle('active', keysSplitChord);
+      showToast(keysSplitChord ? 'Split: LOWER single · UPPER chord' : 'Split chord OFF');
+    });
+  }
   if ($('btn-keys-oct-lock')) {
     $('btn-keys-oct-lock').addEventListener('click', () => {
       keysOctLock = !keysOctLock;

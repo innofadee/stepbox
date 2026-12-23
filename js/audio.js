@@ -646,18 +646,19 @@ export class AudioEngine {
 
     let playDur;
     if (mode === 'loop') {
-      playDur = gateSec ? Math.max(0.12, gateSec * 1.05) : 0.3 + (p.decay ?? 0.6) * 1.5;
-    } else if (mode === 'gate' && gateSec) {
-      playDur = Math.min(naturalSec, Math.max(0.05, gateSec));
+      playDur = gateSec ? Math.max(0.08, gateSec * 0.98) : 0.3 + (p.decay ?? 0.6) * 1.5;
+    } else if (gateSec) {
+      // Clamp sample length to gateSec during SEQ/ARP so rapid notes stay crisp instead of smearing
+      playDur = Math.min(naturalSec, Math.max(0.04, gateSec * (mode === 'gate' ? 0.95 : 1.05)));
     } else {
       playDur = naturalSec;
     }
 
     const fadeInSec = Math.max(0.002, Math.min(playDur * 0.5, (p.sampleFadeIn || 0) * playDur));
     const fadeOutSec = Math.max(0.006, Math.min(playDur * 0.5, (p.sampleFadeOut || 0) * playDur));
-    const atk = Math.max(fadeInSec, typeof p.attack === 'number' ? 0.002 + p.attack * 0.6 : 0.003);
-    const rel = Math.max(fadeOutSec, typeof p.release === 'number' ? 0.008 + p.release * 0.8 : 0.02);
-    const total = Math.max(0.03, mode === 'oneshot' ? Math.max(playDur, 0.04) : playDur + rel * 0.5);
+    const atk = Math.max(fadeInSec, typeof p.attack === 'number' ? 0.002 + p.attack * 0.4 : 0.003);
+    const rel = Math.max(fadeOutSec, typeof p.release === 'number' ? 0.008 + p.release * 0.4 : 0.02);
+    const total = Math.max(0.03, gateSec ? Math.min(playDur + Math.min(rel, 0.08), naturalSec) : Math.max(playDur, 0.04));
 
     env.gain.setValueAtTime(0.0001, t);
     env.gain.linearRampToValueAtTime(peak, t + Math.min(atk, total * 0.48));

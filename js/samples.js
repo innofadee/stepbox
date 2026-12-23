@@ -282,3 +282,65 @@ export function getSampleKeyForTrack(track) {
   if (track.isDrum) return `drum-${track.id}-${track.selectedLane || 0}`;
   return `track-${track.id}`;
 }
+
+/**
+ * Estimate fundamental MIDI pitch using normalized autocorrelation.
+ * Returns MIDI note (24..96) or null if unpitched / too quiet.
+ */
+export function detectRootMidi(buffer) {
+  if (!buffer) return null;
+  const sr = buffer.sampleRate || 44100;
+  const raw = buffer.getChannelData(0);
+  // Analyze up to 0.35s from the loudest segment
+  const winLen = Math.min(raw.length, Math.floor(sr * 0.12));
+  if (winLen < 512) return null;
+
+  let bestStart = 0;
+  let bestEnergy = 0;
+  const scanStep = Math.max(256, Math.floor(winLen / 2));
+  const maxScan = Math.min(raw.length - winLen, Math.floor(sr * 1.2));
+  for (let s = 0; s <= maxScan; s += scanStep) {
+    let e = 0;
+    for (let i = 0; i < winLen; i += 4) {
+      const v = raw[s + i];
+      e += v * v;
+    }
+    if (e > bestEnergy) {
+      bestEnergy = e;
+      bestStart = s;
+    }
+  }
+  if (bestEnergy < 0.0005) return null;
+
+  const minFreq = 55;   // A1
+  const maxFreq = 1200; // D#6
+  const minLag = Math.max(16, Math.floor(sr / maxFreq));
+  const maxLag = Math.min(Math.floor(winLen * 0.6), Math.floor(sr / minFreq));
+
+  let bestLag = -1;
+  let bestCorr = 0;
+  for (let lag = minLag; lag <= maxLag; lag++) {
+    let sum = 0;
+    let normA = 0;
+    let normB = 0;
+    const end = winLen - lag;
+    for (let i = 0; i < end; i += 2) {
+      const a = raw[bestStart + i];
+      const b = raw[bestStart + i + lag];
+      sum += a * b;
+      normA += a * a;
+      normB += b * b;
+    }
+    const denom = Math.sqrt(normA * normB);
+    const corr = denom > 0.00001 ? sum / denom : 0;
+    if (corr > bestCorr) {
+      bestCorr = corr;
+      bestLag = lag;
+    }
+  }
+
+  if (bestLag <= 0 || bestCorr < 0.42) return null;
+  const freq = sr / bestLag;
+  const midi = Math.round(69 + 12 * Math.log2(freq / 440));
+  return Math.max(24, Math.min(96, midi));
+}
