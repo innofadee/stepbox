@@ -3981,9 +3981,9 @@ input[type="range"]::-moz-range-thumb {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--danger);
-  border: 2px solid #fff;
-  box-shadow: 0 0 16px var(--danger), 0 0 0 5px rgba(255, 75, 110, 0.25);
+  background: var(--accent-2);
+  border: 2px solid var(--text);
+  box-shadow: 0 0 16px var(--accent-2), 0 0 0 5px color-mix(in srgb, var(--accent-2) 28%, transparent);
   transform: translate(-50%, -50%);
   pointer-events: none;
   z-index: 5;

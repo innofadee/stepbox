@@ -3152,9 +3152,13 @@ function bindEvents() {
   const moveSelectDot = (clientX, clientY) => {
     const st = activeSelectState;
     if (!st) return;
+    if (st.startX !== null && st.startY !== null) {
+      const dist = Math.hypot(clientX - st.startX, clientY - st.startY);
+      if (dist > 10) st.moved = true;
+    }
     const bodyEl = $('app-select-body');
     const dotEl = $('app-select-dot');
-    if (bodyEl && dotEl) {
+    if (bodyEl && dotEl && st.moved) {
       const rect = bodyEl.getBoundingClientRect();
       const x = Math.max(0, Math.min(rect.width, clientX - rect.left));
       const y = Math.max(0, Math.min(rect.height, clientY - rect.top));
@@ -3162,12 +3166,12 @@ function bindEvents() {
       dotEl.style.top = `${Math.round(y)}px`;
       dotEl.classList.remove('hidden');
     }
+    if (!st.moved) return;
     const hit = document.elementFromPoint(clientX, clientY)?.closest('.app-select-opt');
     if (hit && st.listEl.contains(hit) && !hit.disabled) {
       const val = hit.dataset.val;
       if (val !== st.hoveredVal) {
         st.hoveredVal = val;
-        st.moved = true;
         haptic(5);
         st.listEl.querySelectorAll('.app-select-opt').forEach((b) => {
           b.classList.toggle('active', b === hit);
@@ -3219,14 +3223,13 @@ function bindEvents() {
       modal,
       listEl,
       pointerId,
+      startX,
+      startY,
       hoveredVal: sel.value,
       moved: false,
       applyChoice
     };
     modal.classList.remove('hidden');
-    if (startX !== null && startY !== null) {
-      moveSelectDot(startX, startY);
-    }
   };
 
   document.addEventListener('pointerdown', (e) => {
