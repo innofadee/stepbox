@@ -3147,27 +3147,26 @@ function bindEvents() {
     splashTimer = window.setTimeout(() => dismissSplash(false), 1000);
   }
 
-  // Global hold-slide-release custom select picker with glowing red tracking dot
+  // Global hold-slide-release select picker with relative XY-style tracking dot
   let activeSelectState = null;
   const moveSelectDot = (clientX, clientY) => {
     const st = activeSelectState;
     if (!st) return;
-    if (st.startX !== null && st.startY !== null) {
-      const dist = Math.hypot(clientX - st.startX, clientY - st.startY);
-      if (dist > 10) st.moved = true;
-    }
+    const dist = Math.hypot(clientX - st.startX, clientY - st.startY);
+    if (dist > 10) st.moved = true;
+    if (!st.moved) return;
     const bodyEl = $('app-select-body');
     const dotEl = $('app-select-dot');
-    if (bodyEl && dotEl && st.moved) {
-      const rect = bodyEl.getBoundingClientRect();
-      const x = Math.max(0, Math.min(rect.width, clientX - rect.left));
-      const y = Math.max(0, Math.min(rect.height, clientY - rect.top));
-      dotEl.style.left = `${Math.round(x)}px`;
-      dotEl.style.top = `${Math.round(y)}px`;
-      dotEl.classList.remove('hidden');
-    }
-    if (!st.moved) return;
-    const hit = document.elementFromPoint(clientX, clientY)?.closest('.app-select-opt');
+    if (!bodyEl || !dotEl) return;
+    const rect = bodyEl.getBoundingClientRect();
+    // Relative mapping from modal center so selects at top/bottom edge still reach every option!
+    const x = Math.max(8, Math.min(rect.width - 8, rect.width * 0.5 + (clientX - st.startX) * 1.45));
+    const y = Math.max(8, Math.min(rect.height - 8, rect.height * 0.5 + (clientY - st.startY) * 1.45));
+    dotEl.style.left = `${Math.round(x)}px`;
+    dotEl.style.top = `${Math.round(y)}px`;
+    dotEl.classList.remove('hidden');
+
+    const hit = document.elementFromPoint(rect.left + x, rect.top + y)?.closest('.app-select-opt');
     if (hit && st.listEl.contains(hit) && !hit.disabled) {
       const val = hit.dataset.val;
       if (val !== st.hoveredVal) {
@@ -3185,7 +3184,7 @@ function bindEvents() {
     activeSelectState = null;
     $('app-select-modal')?.classList.add('hidden');
   };
-  const openSelectModal = (sel, pointerId = null, startX = null, startY = null) => {
+  const openSelectModal = (sel, pointerId = null, startX = 0, startY = 0) => {
     const modal = $('app-select-modal');
     const titleEl = $('app-select-title');
     const listEl = $('app-select-list');
@@ -3237,7 +3236,6 @@ function bindEvents() {
     if (!sel) return;
     e.preventDefault();
     sel.blur();
-    try { sel.setPointerCapture?.(e.pointerId); } catch (_) {}
     openSelectModal(sel, e.pointerId, e.clientX, e.clientY);
   }, true);
   document.addEventListener('pointermove', (e) => {
@@ -3245,10 +3243,15 @@ function bindEvents() {
     e.preventDefault();
     moveSelectDot(e.clientX, e.clientY);
   }, { capture: true, passive: false });
+  document.addEventListener('touchmove', (e) => {
+    if (!activeSelectState || !e.touches?.length) return;
+    e.preventDefault();
+    moveSelectDot(e.touches[0].clientX, e.touches[0].clientY);
+  }, { capture: true, passive: false });
   const finishSelectDrag = (e) => {
-    if (!activeSelectState || activeSelectState.pointerId !== e.pointerId) return;
+    if (!activeSelectState) return;
+    if (e.pointerId !== undefined && activeSelectState.pointerId !== e.pointerId) return;
     const st = activeSelectState;
-    try { if (st.sel.hasPointerCapture?.(e.pointerId)) st.sel.releasePointerCapture(e.pointerId); } catch (_) {}
     st.pointerId = null;
     if (st.moved && st.hoveredVal !== null) {
       haptic(8);
@@ -3259,6 +3262,7 @@ function bindEvents() {
   };
   document.addEventListener('pointerup', finishSelectDrag, true);
   document.addEventListener('pointercancel', finishSelectDrag, true);
+  document.addEventListener('touchend', finishSelectDrag, true);
   document.addEventListener('mousedown', (e) => {
     const sel = e.target.closest('select');
     if (!sel) return;
@@ -4567,6 +4571,23 @@ function bindEvents() {
     audio.allNotesOff(0.06);
   };
 
+  if ($('btn-force-update')) {
+    $('btn-force-update').addEventListener('click', async () => {
+      showToast('Updating StepBox…');
+      try {
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+        }
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+      } catch (_) {}
+      window.location.reload();
+    });
+  }
+
   if ($('btn-export-wav')) {
     $('btn-export-wav').addEventListener('click', async () => {
       const btn = $('btn-export-wav');
@@ -4744,7 +4765,18 @@ function meterLoop() {
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    let swRefreshed = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (swRefreshed) return;
+      swRefreshed = true;
+      window.location.reload();
+    });
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+      reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') reg.update().catch(() => {});
+      });
+    }).catch(() => {});
   });
 }
 

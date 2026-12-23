@@ -4066,3 +4066,9 @@ input[type="range"]::-moz-range-thumb {
 .vocal-take-controls input[type="range"] {
   flex: 1;
 }
+
+/* Prevent native mobile scroll/popup conflict on custom hold-slide select pickers */
+select.compact-select {
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
