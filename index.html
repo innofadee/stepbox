@@ -155,6 +155,20 @@
             </div>
           </div>
 
+          <div id="vocal-recorder-panel" class="vocal-recorder-panel hidden" aria-label="Vocal Take Recorder">
+            <div class="vocal-rec-head">
+              <div class="vocal-rec-meta">
+                <span class="strip-label">VOCAL TIMELINE</span>
+                <span id="vocal-rec-status" class="sample-status">Ready — record across bars over the beat</span>
+              </div>
+              <div class="mode-switch">
+                <button id="btn-vocal-rec" class="btn-chip btn-rec-mic" type="button">● REC TAKE</button>
+                <button id="btn-vocal-clr-all" class="btn-chip btn-danger-soft" type="button">CLR</button>
+              </div>
+            </div>
+            <div id="vocal-takes-list" class="vocal-takes-list"></div>
+          </div>
+
           <div class="seq-docked-area">
             <!-- Drum Lane Chips (shown in compact Drum Pad mode) -->
             <div id="drum-pad-lanes" class="drum-pad-lanes hidden" aria-label="Drum lane selector"></div>
@@ -727,7 +741,10 @@
         <span id="app-select-title" class="panel-title">SELECT</span>
         <button id="btn-app-select-close" class="btn-chip" type="button">CLOSE</button>
       </div>
-      <div id="app-select-list" class="app-select-list"></div>
+      <div id="app-select-body" class="app-select-body">
+        <div id="app-select-list" class="app-select-list"></div>
+        <div id="app-select-dot" class="app-select-dot hidden" aria-hidden="true"></div>
+      </div>
     </div>
   </div>
   <div id="app-dialog-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="app-dialog-title">

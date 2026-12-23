@@ -3967,3 +3967,102 @@ input[type="range"]::-moz-range-thumb {
     grid-template-columns: 1fr;
   }
 }
+
+/* Tracking dot overlay inside hold-slide-release select picker */
+.app-select-body {
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.app-select-dot {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--danger);
+  border: 2px solid #fff;
+  box-shadow: 0 0 16px var(--danger), 0 0 0 5px rgba(255, 75, 110, 0.25);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* ============================================
+   CROSS-BAR VOCAL TAKE RECORDER (T7 IN SEQ)
+   ============================================ */
+.vocal-recorder-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.vocal-rec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vocal-rec-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.vocal-takes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vocal-take-card {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--track-color);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vocal-take-card.muted {
+  opacity: 0.45;
+}
+
+.vocal-take-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vocal-take-wave {
+  width: 100%;
+  height: 44px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  display: block;
+}
+
+.vocal-take-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vocal-take-controls input[type="range"] {
+  flex: 1;
+}

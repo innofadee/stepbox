@@ -96,6 +96,9 @@ let micRecTarget = null;
 let samplesHydrated = false;
 let sampleLibRecords = [];
 let keysOctLock = true;
+let vocalRecorder = null;
+let vocalStream = null;
+let vocalChunks = [];
 
 const $ = (id) => document.getElementById(id);
 
@@ -630,7 +633,10 @@ const sequencer = new Sequencer(
   audio,
   midi,
   () => state,
-  (stepIdx) => updatePlayingStepHighlight(stepIdx),
+  (stepIdx) => {
+    updatePlayingStepHighlight(stepIdx);
+    if (stepIdx === 0) triggerVocalTakesIfAudible();
+  },
   () => {
     let changed = false;
     // Commit staged mutes cleanly on loop boundary
@@ -924,13 +930,135 @@ function renderDrumPadGrid(track) {
   }
 }
 
+function getVocalTrack() {
+  return state.tracks.find((t) => t.isVocal) || null;
+}
+
+function triggerVocalTakesIfAudible() {
+  const vt = getVocalTrack();
+  if (!vt || !Array.isArray(state.vocalTakes) || !state.vocalTakes.length) return;
+  const hasSolo = state.tracks.some((t) => t.solo);
+  const audible = hasSolo ? vt.solo : !vt.mute;
+  if (!audible) {
+    audio.stopAllVocalTakes();
+    return;
+  }
+  state.vocalTakes.forEach((tk) => {
+    if (tk.mute) return;
+    const buf = audio.getSampleBuffer(tk.id);
+    if (buf) audio.playVocalTake(tk.id, buf, tk.volume ?? 1, vt);
+  });
+}
+
+function renderVocalRecorder() {
+  const listEl = $('vocal-takes-list');
+  const statusEl = $('vocal-rec-status');
+  const recBtn = $('btn-vocal-rec');
+  if (!listEl) return;
+  const isRec = Boolean(vocalRecorder && vocalRecorder.state === 'recording');
+  if (recBtn) {
+    recBtn.classList.toggle('recording', isRec);
+    recBtn.textContent = isRec ? '■ STOP' : '● REC TAKE';
+  }
+  if (statusEl) {
+    const count = Array.isArray(state.vocalTakes) ? state.vocalTakes.length : 0;
+    statusEl.textContent = isRec
+      ? 'Recording across bars… tap ■ STOP when done'
+      : count
+        ? `${count} take${count === 1 ? '' : 's'} synced to loop start (press PLAY)`
+        : 'Ready — record across bars over the beat';
+  }
+
+  listEl.innerHTML = '';
+  const takes = Array.isArray(state.vocalTakes) ? state.vocalTakes : [];
+  if (!takes.length) {
+    listEl.innerHTML = '<p class="hint-text">Tap <strong>● REC TAKE</strong> to sing or record vocals continuously over your beat. Multiple takes layer automatically.</p>';
+    return;
+  }
+  const vt = getVocalTrack();
+  takes.forEach((tk) => {
+    const card = document.createElement('div');
+    card.className = `vocal-take-card ${tk.mute ? 'muted' : ''}`;
+    const buf = audio.getSampleBuffer(tk.id);
+    const durTxt = tk.duration ? `${tk.duration.toFixed(2)}s` : (buf ? `${buf.duration.toFixed(2)}s` : '—');
+    const volPct = Math.round((tk.volume ?? 1) * 100);
+    card.innerHTML = `
+      <div class="vocal-take-head">
+        <span class="sample-lib-name">${tk.name} <span class="sample-lib-meta">(${durTxt})</span></span>
+        <div class="sample-lib-actions">
+          <button type="button" class="btn-chip" data-vact="play" aria-label="Preview">▶</button>
+          <button type="button" class="track-ms-btn ${tk.mute ? 'muted' : ''}" data-vact="mute">M</button>
+          <button type="button" class="btn-chip btn-danger-soft" data-vact="del">DEL</button>
+        </div>
+      </div>
+      <canvas class="vocal-take-wave"></canvas>
+      <div class="vocal-take-controls">
+        <span class="strip-label">VOL</span>
+        <input type="range" min="0" max="150" value="${volPct}" data-vact="vol" />
+        <span class="strip-label" data-vact="vol-lbl">${volPct}%</span>
+      </div>
+    `;
+    const wave = card.querySelector('canvas');
+    drawWaveformPreview(wave, buf, 0, 1, vt?.color || '#ff4f9a', (tk.volume ?? 1));
+
+    card.querySelector('[data-vact="play"]').addEventListener('click', () => {
+      audio.unlock();
+      if (!buf) { showToast('Take not decoded yet'); return; }
+      audio.playVocalTake(tk.id, buf, tk.volume ?? 1, vt);
+    });
+    card.querySelector('[data-vact="mute"]').addEventListener('click', () => {
+      tk.mute = !tk.mute;
+      if (tk.mute) audio.stopVocalTake(tk.id);
+      scheduleSave();
+      renderVocalRecorder();
+    });
+    card.querySelector('[data-vact="vol"]').addEventListener('input', (e) => {
+      tk.volume = Number(e.target.value) / 100;
+      card.querySelector('[data-vact="vol-lbl"]').textContent = `${Math.round(tk.volume * 100)}%`;
+      drawWaveformPreview(wave, buf, 0, 1, vt?.color || '#ff4f9a', tk.volume);
+      scheduleSave();
+    });
+    card.querySelector('[data-vact="del"]').addEventListener('click', async () => {
+      const ok = await showAppDialog({
+        title: 'DELETE VOCAL TAKE',
+        message: `Delete "${tk.name}"?`,
+        confirmText: 'DELETE',
+        danger: true
+      });
+      if (!ok) return;
+      audio.stopVocalTake(tk.id);
+      audio.setSampleBuffer(tk.id, null);
+      try { await deleteSampleRecord(tk.id); } catch (_) {}
+      state.vocalTakes = state.vocalTakes.filter((x) => x.id !== tk.id);
+      scheduleSave();
+      renderVocalRecorder();
+      showToast(`Deleted "${tk.name}"`);
+    });
+
+    listEl.appendChild(card);
+  });
+}
+
 function renderSeqView() {
   const track = getSelectedTrack();
   syncTrackAccent();
+  const isVocal = Boolean(track.isVocal);
+  const vocalPanel = $('vocal-recorder-panel');
+  const dockedArea = document.querySelector('#view-seq .seq-docked-area');
+  const ribbon = $('seq-ribbon');
+  if (vocalPanel) vocalPanel.classList.toggle('hidden', !isVocal);
+  if (dockedArea) dockedArea.classList.toggle('hidden', isVocal);
+  if (ribbon) ribbon.classList.toggle('hidden', isVocal);
+
   const modeBtn = $('btn-drum-view-toggle');
   if (modeBtn) {
     modeBtn.classList.toggle('hidden', !track.isDrum);
     modeBtn.textContent = drumViewMode === 'pads' ? 'MATRIX' : 'PADS';
+  }
+  if (isVocal) {
+    if ($('seq-mode-title')) $('seq-mode-title').textContent = 'VOCAL REC';
+    renderVocalRecorder();
+    return;
   }
   if (track.isDrum) {
     const usePads = drumViewMode === 'pads';
@@ -1716,6 +1844,7 @@ async function hydrateSamplesFromDb() {
       });
     }
     if (currentView === 'sample') syncSamplerPanel();
+    if (currentView === 'seq' && getSelectedTrack().isVocal) renderVocalRecorder();
   } catch (_) {}
 }
 
@@ -3018,9 +3147,41 @@ function bindEvents() {
     splashTimer = window.setTimeout(() => dismissSplash(false), 1000);
   }
 
-  // Global hold-slide-release custom select picker (works for quick taps too!)
+  // Global hold-slide-release custom select picker with glowing red tracking dot
   let activeSelectState = null;
-  const openSelectModal = (sel, pointerId = null) => {
+  const moveSelectDot = (clientX, clientY) => {
+    const st = activeSelectState;
+    if (!st) return;
+    const bodyEl = $('app-select-body');
+    const dotEl = $('app-select-dot');
+    if (bodyEl && dotEl) {
+      const rect = bodyEl.getBoundingClientRect();
+      const x = Math.max(0, Math.min(rect.width, clientX - rect.left));
+      const y = Math.max(0, Math.min(rect.height, clientY - rect.top));
+      dotEl.style.left = `${Math.round(x)}px`;
+      dotEl.style.top = `${Math.round(y)}px`;
+      dotEl.classList.remove('hidden');
+    }
+    const hit = document.elementFromPoint(clientX, clientY)?.closest('.app-select-opt');
+    if (hit && st.listEl.contains(hit) && !hit.disabled) {
+      const val = hit.dataset.val;
+      if (val !== st.hoveredVal) {
+        st.hoveredVal = val;
+        st.moved = true;
+        haptic(5);
+        st.listEl.querySelectorAll('.app-select-opt').forEach((b) => {
+          b.classList.toggle('active', b === hit);
+        });
+      }
+    }
+  };
+  const closeSelectModal = () => {
+    const dotEl = $('app-select-dot');
+    if (dotEl) dotEl.classList.add('hidden');
+    activeSelectState = null;
+    $('app-select-modal')?.classList.add('hidden');
+  };
+  const openSelectModal = (sel, pointerId = null, startX = null, startY = null) => {
     const modal = $('app-select-modal');
     const titleEl = $('app-select-title');
     const listEl = $('app-select-list');
@@ -3032,8 +3193,7 @@ function bindEvents() {
     listEl.innerHTML = '';
 
     const applyChoice = (val) => {
-      modal.classList.add('hidden');
-      activeSelectState = null;
+      closeSelectModal();
       if (sel.value !== val) {
         sel.value = val;
         sel.dispatchEvent(new Event('change', { bubbles: true }));
@@ -3059,11 +3219,14 @@ function bindEvents() {
       modal,
       listEl,
       pointerId,
-      hoveredVal: null,
+      hoveredVal: sel.value,
       moved: false,
       applyChoice
     };
     modal.classList.remove('hidden');
+    if (startX !== null && startY !== null) {
+      moveSelectDot(startX, startY);
+    }
   };
 
   document.addEventListener('pointerdown', (e) => {
@@ -3071,30 +3234,24 @@ function bindEvents() {
     if (!sel) return;
     e.preventDefault();
     sel.blur();
-    openSelectModal(sel, e.pointerId);
+    try { sel.setPointerCapture?.(e.pointerId); } catch (_) {}
+    openSelectModal(sel, e.pointerId, e.clientX, e.clientY);
   }, true);
   document.addEventListener('pointermove', (e) => {
     if (!activeSelectState || activeSelectState.pointerId !== e.pointerId) return;
-    const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('.app-select-opt');
-    if (hit && activeSelectState.listEl.contains(hit) && !hit.disabled) {
-      const val = hit.dataset.val;
-      if (val !== activeSelectState.hoveredVal) {
-        activeSelectState.hoveredVal = val;
-        activeSelectState.moved = true;
-        haptic(4);
-        activeSelectState.listEl.querySelectorAll('.app-select-opt').forEach((b) => {
-          b.classList.toggle('active', b === hit);
-        });
-      }
-    }
-  }, true);
+    e.preventDefault();
+    moveSelectDot(e.clientX, e.clientY);
+  }, { capture: true, passive: false });
   const finishSelectDrag = (e) => {
     if (!activeSelectState || activeSelectState.pointerId !== e.pointerId) return;
     const st = activeSelectState;
+    try { if (st.sel.hasPointerCapture?.(e.pointerId)) st.sel.releasePointerCapture(e.pointerId); } catch (_) {}
     st.pointerId = null;
     if (st.moved && st.hoveredVal !== null) {
       haptic(8);
       st.applyChoice(st.hoveredVal);
+    } else {
+      $('app-select-dot')?.classList.add('hidden');
     }
   };
   document.addEventListener('pointerup', finishSelectDrag, true);
@@ -3106,17 +3263,11 @@ function bindEvents() {
     sel.blur();
   }, true);
   if ($('btn-app-select-close')) {
-    $('btn-app-select-close').addEventListener('click', () => {
-      activeSelectState = null;
-      $('app-select-modal')?.classList.add('hidden');
-    });
+    $('btn-app-select-close').addEventListener('click', closeSelectModal);
   }
   if ($('app-select-modal')) {
     $('app-select-modal').addEventListener('click', (e) => {
-      if (e.target === $('app-select-modal')) {
-        activeSelectState = null;
-        $('app-select-modal').classList.add('hidden');
-      }
+      if (e.target === $('app-select-modal')) closeSelectModal();
     });
   }
 
@@ -3241,9 +3392,94 @@ function bindEvents() {
     showToast('Step P-Locks cleared');
   });
 
+  // Cross-bar Vocal Take Recorder (T7 VOCAL inside SEQ)
+  if ($('btn-vocal-rec')) {
+    $('btn-vocal-rec').addEventListener('click', async () => {
+      if (vocalRecorder && vocalRecorder.state === 'recording') {
+        vocalRecorder.stop();
+        return;
+      }
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+        showToast('Mic recording not supported in this browser');
+        return;
+      }
+      try {
+        await audio.unlock();
+        vocalStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        vocalChunks = [];
+        vocalRecorder = new MediaRecorder(vocalStream);
+        vocalRecorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) vocalChunks.push(ev.data);
+        };
+        vocalRecorder.onstop = async () => {
+          const mime = vocalRecorder?.mimeType || 'audio/webm';
+          const blob = new Blob(vocalChunks, { type: mime });
+          if (vocalStream) {
+            vocalStream.getTracks().forEach((t) => t.stop());
+            vocalStream = null;
+          }
+          vocalRecorder = null;
+          try {
+            const ab = await blob.arrayBuffer();
+            const buf = await audio.decodeAudio(ab);
+            const id = `vocal-${Date.now().toString(36)}`;
+            if (!Array.isArray(state.vocalTakes)) state.vocalTakes = [];
+            const name = `Take ${state.vocalTakes.length + 1}`;
+            audio.setSampleBuffer(id, buf, { name, duration: buf.duration });
+            await saveSampleRecord(id, name, ab, mime);
+            state.vocalTakes.push({ id, name, duration: buf.duration, volume: 1.0, mute: false });
+            scheduleSave();
+            showToast(`Saved ${name} (${buf.duration.toFixed(2)}s)`);
+          } catch (_) {
+            showToast('Could not decode vocal take');
+          }
+          renderVocalRecorder();
+        };
+        if (!sequencer.isPlaying) {
+          sequencer.start();
+          syncWakeLock(true);
+          $('btn-play').classList.add('playing');
+          $('btn-play').querySelector('.icon-play').textContent = '■';
+          $('btn-play').querySelector('.label').textContent = 'STOP';
+        }
+        vocalRecorder.start();
+        renderVocalRecorder();
+        showToast('Recording vocal take over beat…');
+      } catch (_) {
+        showToast('Microphone permission denied');
+      }
+    });
+  }
+
+  if ($('btn-vocal-clr-all')) {
+    $('btn-vocal-clr-all').addEventListener('click', async () => {
+      if (!Array.isArray(state.vocalTakes) || !state.vocalTakes.length) return;
+      const ok = await showAppDialog({
+        title: 'CLEAR VOCAL TAKES',
+        message: 'Delete all recorded vocal takes?',
+        confirmText: 'CLEAR',
+        danger: true
+      });
+      if (!ok) return;
+      audio.stopAllVocalTakes();
+      for (const tk of state.vocalTakes) {
+        audio.setSampleBuffer(tk.id, null);
+        try { await deleteSampleRecord(tk.id); } catch (_) {}
+      }
+      state.vocalTakes = [];
+      scheduleSave();
+      renderVocalRecorder();
+      showToast('All vocal takes cleared');
+    });
+  }
+
   $('btn-play').addEventListener('click', () => {
     haptic(14);
     const playing = sequencer.toggle();
+    if (!playing) {
+      audio.stopAllVocalTakes();
+      if (vocalRecorder && vocalRecorder.state === 'recording') vocalRecorder.stop();
+    }
     syncWakeLock(playing);
     $('btn-play').classList.toggle('playing', playing);
     $('btn-play').querySelector('.icon-play').textContent = playing ? '■' : '▶';

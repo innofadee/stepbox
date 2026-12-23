@@ -873,6 +873,53 @@ export class AudioEngine {
     [...this.sustainedVoices.keys()].forEach((id) => this.noteOff(id, releaseSec));
   }
 
+  playVocalTake(id, buffer, volume = 1.0, track = null) {
+    if (!buffer) return;
+    if (!this.ctx) this.init();
+    if (!this.ctx) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    if (!this.activeVocalSources) this.activeVocalSources = new Map();
+    this.stopVocalTake(id);
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    const g = this.ctx.createGain();
+    const trkLvl = track ? (track.level ?? 0.9) : 1.0;
+    g.gain.value = Math.max(0, Math.min(2.0, volume * trkLvl));
+    src.connect(g);
+    g.connect(this.busIn || this.masterGain || this.ctx.destination);
+    if (track && (track.reverb || 0) > 0.01 && this.reverbSend) {
+      const rg = this.ctx.createGain();
+      rg.gain.value = track.reverb;
+      g.connect(rg);
+      rg.connect(this.reverbSend);
+    }
+    if (track && (track.delay || 0) > 0.01 && this.delaySend) {
+      const dg = this.ctx.createGain();
+      dg.gain.value = track.delay;
+      g.connect(dg);
+      dg.connect(this.delaySend);
+    }
+    src.onended = () => {
+      if (this.activeVocalSources?.get(id) === src) this.activeVocalSources.delete(id);
+    };
+    src.start();
+    this.activeVocalSources.set(id, src);
+    this.noteEvent(track ? track.id : 6, 'VOC TAKE');
+  }
+
+  stopVocalTake(id) {
+    const src = this.activeVocalSources?.get(id);
+    if (!src) return;
+    try { src.stop(); } catch (_) {}
+    this.activeVocalSources.delete(id);
+  }
+
+  stopAllVocalTakes() {
+    if (!this.activeVocalSources) return;
+    [...this.activeVocalSources.keys()].forEach((id) => this.stopVocalTake(id));
+  }
+
   // --- Drum Voices ---
   _playKick(tid, p, freq, vel, t, parentGain) {
     const osc = this.ctx.createOscillator();
