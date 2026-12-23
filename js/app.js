@@ -3016,6 +3016,57 @@ function bindEvents() {
     splashTimer = window.setTimeout(() => dismissSplash(false), 1000);
   }
 
+  // Global custom select picker (replaces all native OS dropdown popups)
+  const openSelectModal = (sel) => {
+    const modal = $('app-select-modal');
+    const titleEl = $('app-select-title');
+    const listEl = $('app-select-list');
+    if (!modal || !listEl || !sel || sel.disabled) return;
+    const rawLabel = sel.getAttribute('aria-label')
+      || sel.closest('label')?.querySelector('.strip-label')?.textContent
+      || 'SELECT';
+    if (titleEl) titleEl.textContent = rawLabel.trim().toUpperCase();
+    listEl.innerHTML = '';
+    Array.from(sel.options).forEach((opt) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `app-select-opt ${opt.value === sel.value ? 'active' : ''}`;
+      btn.textContent = opt.textContent;
+      if (opt.disabled) btn.disabled = true;
+      btn.addEventListener('click', () => {
+        haptic(6);
+        modal.classList.add('hidden');
+        if (sel.value !== opt.value) {
+          sel.value = opt.value;
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      });
+      listEl.appendChild(btn);
+    });
+    modal.classList.remove('hidden');
+  };
+  document.addEventListener('pointerdown', (e) => {
+    const sel = e.target.closest('select');
+    if (!sel) return;
+    e.preventDefault();
+    sel.blur();
+    openSelectModal(sel);
+  }, true);
+  document.addEventListener('mousedown', (e) => {
+    const sel = e.target.closest('select');
+    if (!sel) return;
+    e.preventDefault();
+    sel.blur();
+  }, true);
+  if ($('btn-app-select-close')) {
+    $('btn-app-select-close').addEventListener('click', () => $('app-select-modal')?.classList.add('hidden'));
+  }
+  if ($('app-select-modal')) {
+    $('app-select-modal').addEventListener('click', (e) => {
+      if (e.target === $('app-select-modal')) $('app-select-modal').classList.add('hidden');
+    });
+  }
+
   // Cheat sheet modal
   if ($('btn-cheatsheet')) {
     $('btn-cheatsheet').addEventListener('click', () => $('cheatsheet-modal')?.classList.remove('hidden'));
@@ -4058,6 +4109,14 @@ function bindEvents() {
       $('btn-keys-oct-lock').classList.toggle('active', keysOctLock);
       $('btn-keys-oct-lock').textContent = keysOctLock ? 'OCT LOCK' : 'SWIPE ON';
       showToast(keysOctLock ? 'Keys scroll locked — use O1–O6 rail' : 'Swipe keyboards vertically to shift octaves');
+    });
+  }
+
+  // FX XY toggle button (opens centered XY pad; tap DONE to close)
+  if ($('btn-fx-xy-open')) {
+    $('btn-fx-xy-open').addEventListener('click', () => {
+      haptic(10);
+      openFxXyModal(PERF_FX_DEFS[0]); // LPF SWEEP XY centered on screen
     });
   }
 

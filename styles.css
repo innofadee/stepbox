@@ -3893,3 +3893,48 @@ input[type="range"]::-moz-range-thumb {
   justify-content: flex-end;
   gap: 6px;
 }
+
+/* Unified Inbuilt Select Picker Modal (replaces native OS dropdowns) */
+.app-select-sheet {
+  max-width: 420px;
+}
+
+.app-select-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 6px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  max-height: 56dvh;
+  padding-bottom: 4px;
+}
+
+.app-select-opt {
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+
+.app-select-opt.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #0b0813;
+}
+
+.app-select-opt:active {
+  transform: scale(0.97);
+}
+
+/* Always center FX XY Pad in the middle of the screen (mobile & desktop) */
+.modal-backdrop.modal-center {
+  align-items: center !important;
+  justify-content: center;
+}
