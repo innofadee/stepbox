@@ -113,6 +113,58 @@ export const DRUM_KITS = [
       { tune: 0, decay: 0.46, filter: 0.64, drive: 0.18, level: 0.48, pan: 0.24, reverb: 0.42, delay: 0.44 },
       { tune: -2, decay: 0.24, filter: 0.5, drive: 0.4, level: 0.64, pan: -0.24, reverb: 0.52, delay: 0.56 }
     ]
+  },
+  {
+    id: '606-minimal',
+    name: '606 Minimal',
+    desc: 'Crisp analog sizzle hats & tight thin snare',
+    lanes: [
+      { tune: 0, decay: 0.3, filter: 0.58, drive: 0.38, level: 0.9, pan: 0, reverb: 0.04, delay: 0.0 },
+      { tune: 3, decay: 0.16, filter: 0.82, drive: 0.28, level: 0.74, pan: 0, reverb: 0.14, delay: 0.08 },
+      { tune: 2, decay: 0.2, filter: 0.78, drive: 0.32, level: 0.66, pan: -0.1, reverb: 0.18, delay: 0.1 },
+      { tune: 4, decay: 0.05, filter: 0.96, drive: 0.22, level: 0.54, pan: 0.2, reverb: 0.08, delay: 0.16 },
+      { tune: 3, decay: 0.38, filter: 0.92, drive: 0.22, level: 0.5, pan: 0.24, reverb: 0.14, delay: 0.2 },
+      { tune: 5, decay: 0.14, filter: 0.76, drive: 0.3, level: 0.58, pan: -0.22, reverb: 0.16, delay: 0.24 }
+    ]
+  },
+  {
+    id: '707-pop',
+    name: '707 Pop',
+    desc: 'Punchy 80s digital-feel drum machine kit',
+    lanes: [
+      { tune: 1, decay: 0.26, filter: 0.74, drive: 0.44, level: 0.94, pan: 0, reverb: 0.08, delay: 0.0 },
+      { tune: 1, decay: 0.22, filter: 0.8, drive: 0.38, level: 0.82, pan: 0, reverb: 0.26, delay: 0.06 },
+      { tune: 1, decay: 0.28, filter: 0.84, drive: 0.42, level: 0.76, pan: -0.06, reverb: 0.32, delay: 0.1 },
+      { tune: 1, decay: 0.06, filter: 0.9, drive: 0.2, level: 0.56, pan: 0.16, reverb: 0.12, delay: 0.14 },
+      { tune: 1, decay: 0.36, filter: 0.88, drive: 0.18, level: 0.52, pan: 0.2, reverb: 0.2, delay: 0.18 },
+      { tune: 2, decay: 0.18, filter: 0.78, drive: 0.36, level: 0.64, pan: -0.18, reverb: 0.22, delay: 0.22 }
+    ]
+  },
+  {
+    id: 'linn-80s',
+    name: 'Linn 80s',
+    desc: 'Fat gated snare & big synthwave tom/kick',
+    lanes: [
+      { tune: -1, decay: 0.44, filter: 0.68, drive: 0.58, level: 0.96, pan: 0, reverb: 0.12, delay: 0.0 },
+      { tune: -1, decay: 0.34, filter: 0.74, drive: 0.52, level: 0.86, pan: 0, reverb: 0.44, delay: 0.08 },
+      { tune: -1, decay: 0.38, filter: 0.76, drive: 0.5, level: 0.78, pan: -0.08, reverb: 0.46, delay: 0.12 },
+      { tune: 0, decay: 0.07, filter: 0.84, drive: 0.24, level: 0.54, pan: 0.18, reverb: 0.16, delay: 0.14 },
+      { tune: -1, decay: 0.44, filter: 0.82, drive: 0.22, level: 0.52, pan: 0.22, reverb: 0.26, delay: 0.18 },
+      { tune: -3, decay: 0.28, filter: 0.64, drive: 0.46, level: 0.68, pan: -0.2, reverb: 0.34, delay: 0.24 }
+    ]
+  },
+  {
+    id: 'cr78-warm',
+    name: 'CR-78 Warm',
+    desc: 'Vintage analog groovebox with soft woody clicks',
+    lanes: [
+      { tune: -2, decay: 0.38, filter: 0.38, drive: 0.2, level: 0.9, pan: 0, reverb: 0.1, delay: 0.0 },
+      { tune: 0, decay: 0.16, filter: 0.52, drive: 0.18, level: 0.68, pan: 0, reverb: 0.2, delay: 0.08 },
+      { tune: 1, decay: 0.2, filter: 0.56, drive: 0.2, level: 0.62, pan: -0.1, reverb: 0.24, delay: 0.1 },
+      { tune: 2, decay: 0.05, filter: 0.66, drive: 0.14, level: 0.48, pan: 0.16, reverb: 0.14, delay: 0.16 },
+      { tune: 1, decay: 0.28, filter: 0.64, drive: 0.14, level: 0.46, pan: 0.22, reverb: 0.22, delay: 0.2 },
+      { tune: 5, decay: 0.14, filter: 0.58, drive: 0.24, level: 0.62, pan: -0.18, reverb: 0.26, delay: 0.28 }
+    ]
   }
 ];
 
@@ -179,7 +231,27 @@ export const SYNTH_PRESETS = [
   { id: 'pluck-harp', cat: 'pluck', engine: 'pluck', name: 'Neon Harp', note: 69, tune: 0, decay: 0.44, filter: 0.84, drive: 0.24, reverb: 0.52, delay: 0.48, level: 0.66 },
   { id: 'pluck-wood', cat: 'pluck', engine: 'pluck', name: 'Wood Block', note: 62, tune: 0, decay: 0.16, filter: 0.46, drive: 0.34, reverb: 0.22, delay: 0.28, level: 0.72 },
   { id: 'lofi-cassette', cat: 'lofi', engine: 'lofi', name: 'Cassette Pad', note: 55, tune: 0, decay: 0.84, filter: 0.28, drive: 0.48, reverb: 0.62, delay: 0.36, level: 0.6 },
-  { id: 'lofi-rhodes', cat: 'lofi', engine: 'lofi', name: 'Dusty EP', note: 60, tune: 0, decay: 0.6, filter: 0.44, drive: 0.3, reverb: 0.46, delay: 0.3, level: 0.66 }
+  { id: 'lofi-rhodes', cat: 'lofi', engine: 'lofi', name: 'Dusty EP', note: 60, tune: 0, decay: 0.6, filter: 0.44, drive: 0.3, reverb: 0.46, delay: 0.3, level: 0.66 },
+
+  // CLASSIC HARDWARE-INSPIRED PACK (+18)
+  { id: 'bass-sh101', cat: 'bass', engine: 'bass', name: 'SH-101 Punch', note: 36, tune: 0, decay: 0.22, filter: 0.52, drive: 0.3, reverb: 0.04, delay: 0.08, level: 0.86 },
+  { id: 'bass-moog', cat: 'bass', engine: 'bass', name: 'Mini Fat Bass', note: 33, tune: 0, decay: 0.42, filter: 0.38, drive: 0.64, reverb: 0.06, delay: 0.04, level: 0.86 },
+  { id: 'bass-juno', cat: 'bass', engine: 'bass', name: 'Juno Oct Bass', note: 40, tune: 0, decay: 0.3, filter: 0.46, drive: 0.28, reverb: 0.1, delay: 0.12, level: 0.82 },
+  { id: 'fm-dx7ep', cat: 'fm', engine: 'fm', name: 'DX7 E.Piano', note: 60, tune: 0, decay: 0.66, filter: 0.66, drive: 0.34, reverb: 0.42, delay: 0.28, level: 0.68 },
+  { id: 'fm-clav', cat: 'fm', engine: 'fm', name: 'FM Clavinet', note: 55, tune: 0, decay: 0.18, filter: 0.86, drive: 0.68, reverb: 0.16, delay: 0.24, level: 0.7 },
+  { id: 'fm-chime', cat: 'fm', engine: 'fm', name: 'Crystal Chime', note: 72, tune: 0, decay: 0.78, filter: 0.92, drive: 0.42, reverb: 0.64, delay: 0.48, level: 0.58 },
+  { id: 'pad-jupiter', cat: 'pad', engine: 'pad', name: 'Jupiter Wash', note: 48, tune: 0, decay: 0.96, filter: 0.58, drive: 0.2, reverb: 0.72, delay: 0.34, level: 0.52 },
+  { id: 'pad-prophet', cat: 'pad', engine: 'pad', name: 'Prophet Brass', note: 52, tune: 0, decay: 0.74, filter: 0.52, drive: 0.36, reverb: 0.52, delay: 0.26, level: 0.54 },
+  { id: 'pad-ambient', cat: 'pad', engine: 'pad', name: 'Sub Ambient', note: 45, tune: 0, decay: 1.0, filter: 0.22, drive: 0.24, reverb: 0.84, delay: 0.48, level: 0.5 },
+  { id: 'lead-80s', cat: 'lead', engine: 'lead', name: 'Synthwave Lead', note: 64, tune: 0, decay: 0.46, filter: 0.72, drive: 0.48, reverb: 0.42, delay: 0.44, level: 0.6 },
+  { id: 'lead-acid', cat: 'lead', engine: 'lead', name: 'Acid Scream', note: 60, tune: 0, decay: 0.3, filter: 0.92, drive: 0.92, reverb: 0.24, delay: 0.38, level: 0.56 },
+  { id: 'lead-bell', cat: 'lead', engine: 'lead', name: 'Bright Poly', note: 69, tune: 0, decay: 0.38, filter: 0.64, drive: 0.26, reverb: 0.3, delay: 0.32, level: 0.6 },
+  { id: 'pluck-trance', cat: 'pluck', engine: 'pluck', name: 'Trance Gate', note: 60, tune: 0, decay: 0.22, filter: 0.86, drive: 0.52, reverb: 0.44, delay: 0.52, level: 0.66 },
+  { id: 'pluck-guitar', cat: 'pluck', engine: 'pluck', name: 'Muted Guitar', note: 52, tune: 0, decay: 0.28, filter: 0.48, drive: 0.28, reverb: 0.26, delay: 0.3, level: 0.7 },
+  { id: 'pluck-bubble', cat: 'pluck', engine: 'pluck', name: 'Reso Bubble', note: 67, tune: 0, decay: 0.18, filter: 0.76, drive: 0.72, reverb: 0.28, delay: 0.42, level: 0.66 },
+  { id: 'lofi-mellotron', cat: 'lofi', engine: 'lofi', name: 'Tape Flute', note: 62, tune: 0, decay: 0.76, filter: 0.34, drive: 0.42, reverb: 0.66, delay: 0.38, level: 0.58 },
+  { id: 'lofi-dream', cat: 'lofi', engine: 'lofi', name: 'Vapor Keys', note: 57, tune: 0, decay: 0.88, filter: 0.3, drive: 0.54, reverb: 0.74, delay: 0.5, level: 0.56 },
+  { id: 'lofi-toy', cat: 'lofi', engine: 'lofi', name: 'Toy Piano', note: 72, tune: 0, decay: 0.32, filter: 0.58, drive: 0.32, reverb: 0.44, delay: 0.28, level: 0.64 }
 ];
 
 export function applyDrumKit(track, kitId) {

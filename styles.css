@@ -3324,3 +3324,15 @@ input[type="range"]::-moz-range-thumb {
   opacity: 0.4;
   text-decoration: line-through;
 }
+
+/* Docked FX Pads act as mini XY controllers when dragged */
+.perf-fx-docked,
+.perf-fx-docked .perf-fx-pad {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.perf-fx-pad.xy-dragging {
+  box-shadow: 0 0 0 2px var(--fc, var(--accent)), 0 0 20px color-mix(in srgb, var(--fc, var(--accent)) 45%, transparent);
+}

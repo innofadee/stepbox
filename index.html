@@ -46,7 +46,7 @@
       <div class="splash-rule"></div>
       <div class="splash-meta">
         <span class="splash-by">by innofadee</span>
-        <span class="splash-ver">v1.2.0</span>
+        <span class="splash-ver">v1.3.0</span>
       </div>
     </div>
   </div>
@@ -66,7 +66,7 @@
           <rect x="7" y="21" width="18" height="3" rx="1.5" class="logo-pad-a"/>
         </svg>
         <span class="brand-name">STEPBOX</span>
-        <span class="brand-sub">v1.2.0</span>
+        <span class="brand-sub">v1.3.0</span>
       </div>
 
       <div class="transport-controls">
@@ -310,6 +310,7 @@
                   <button id="btn-seq-redo" class="btn-chip" type="button" title="Redo">↪ REDO</button>
                   <button id="btn-ptn-copy" class="btn-chip" type="button" title="Copy current pattern">COPY</button>
                   <button id="btn-ptn-paste" class="btn-chip" type="button" title="Paste copied pattern here">PASTE</button>
+                  <button id="btn-page-copy-next" class="btn-chip hidden" type="button" title="Copy current 16-step page to next page">P1→P2</button>
                   <button id="btn-seq-rand" class="btn-chip" type="button">RAND</button>
                   <button id="btn-seq-fill" class="btn-chip" type="button">FILL</button>
                   <button id="btn-seq-clear" class="btn-chip btn-danger-soft" type="button">CLR</button>
@@ -337,33 +338,20 @@
             </div>
           </div>
 
-          <!-- Drum Kit dropdown & Lane selector (for T1 DRUMS) -->
+          <!-- Drum Lane selector (for T1 DRUMS — tap badge above to switch kit) -->
           <div id="drum-synth-header" class="hidden">
-            <div class="synth-select-bar">
-              <label class="synth-select-field">
-                <span class="strip-label">KIT</span>
-                <select id="drum-kit-select" class="compact-select full" aria-label="Drum kit preset"></select>
-              </label>
-            </div>
-            <div class="sub-section-label" style="margin-top:8px;">EDIT LANE</div>
+            <div class="sub-section-label">EDIT LANE</div>
             <div id="drum-lane-picker" class="engine-picker"></div>
           </div>
 
-          <!-- Synth Preset Dropdowns & Engine Select (for T2-T6) -->
+          <!-- Engine Select (for T2-T6 — tap badge above to browse & preview presets) -->
           <div id="melodic-synth-header">
             <div class="synth-select-bar">
-              <label class="synth-select-field">
-                <span class="strip-label">CAT</span>
-                <select id="preset-cat-select" class="compact-select full" aria-label="Preset category"></select>
-              </label>
               <label class="synth-select-field synth-select-grow">
-                <span class="strip-label">SOUND</span>
-                <select id="synth-preset-select" class="compact-select full" aria-label="Synth preset"></select>
-              </label>
-              <label class="synth-select-field">
                 <span class="strip-label">ENGINE</span>
                 <select id="engine-select" class="compact-select full" aria-label="Sound engine"></select>
               </label>
+              <button id="btn-open-sound-modal" class="btn-chip btn-accent" type="button">BROWSE SOUNDS ▾</button>
             </div>
           </div>
 
@@ -483,7 +471,7 @@
           <div class="panel-header">
             <div class="panel-title-group">
               <h2 class="panel-title">PLAYER FX</h2>
-              <span class="hint-text">Hold pads for live throw, or enable LATCH</span>
+              <span class="hint-text">Hold &amp; drag pad ↑/↓ ←/→ to tweak live · Or enable LATCH</span>
             </div>
             <div class="seq-actions">
               <button id="btn-fx-latch" class="btn-chip" type="button">LATCH: OFF</button>
@@ -491,27 +479,7 @@
             </div>
           </div>
 
-          <div id="perf-fx-grid" class="perf-fx-grid"></div>
-
-          <div class="card fx-xy-card">
-            <div class="card-head-row">
-              <div class="mode-switch">
-                <h3 class="sub-title" style="margin:0;">FX XY</h3>
-                <select id="fx-xy-target" class="compact-select compact-mini" aria-label="XY pad target FX">
-                  <option value="revdly">REV / DLY</option>
-                  <option value="delay">DLY TONE / FDBK</option>
-                  <option value="reverb">REV MIX / DCY</option>
-                  <option value="mod">MOD MIX / RATE</option>
-                </select>
-              </div>
-              <span id="fx-xy-readout" class="strip-label">REV 28% · DLY 24%</span>
-            </div>
-            <div id="fx-xy-pad" class="fx-xy-pad" role="application" aria-label="XY Touch Pad for FX">
-              <div id="fx-xy-dot" class="fx-xy-dot"></div>
-              <span id="fx-xy-lbl-x" class="fx-xy-lbl fx-xy-lbl-x">REVERB →</span>
-              <span id="fx-xy-lbl-y" class="fx-xy-lbl fx-xy-lbl-y">↑ DELAY</span>
-            </div>
-          </div>
+          <div id="perf-fx-grid" class="perf-fx-grid perf-fx-docked"></div>
 
           <div class="fx-cards">
             <div class="card">
@@ -605,7 +573,7 @@
               <div id="install-hint" class="install-hint hidden">
                 <button id="btn-install-pwa" class="btn-chip btn-accent" type="button">INSTALL APP</button>
               </div>
-              <p class="card-note" style="margin-top:6px;">StepBox <strong>v1.2.0</strong> · by <strong>innofadee</strong></p>
+              <p class="card-note" style="margin-top:6px;">StepBox <strong>v1.3.0</strong> · by <strong>innofadee</strong></p>
             </div>
           </div>
         </section>
@@ -654,6 +622,7 @@
         <button id="btn-preset-picker-close" class="btn-chip" type="button">DONE</button>
       </div>
       <p id="preset-picker-hint" class="hint-text">Tap once to preview · Tap again to confirm</p>
+      <div id="preset-picker-cats" class="cat-bar hidden"></div>
       <div id="preset-picker-list" class="preset-grid modal-list"></div>
     </div>
   </div>
