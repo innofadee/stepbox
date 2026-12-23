@@ -623,7 +623,7 @@ export class AudioEngine {
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     const semis = (note + (p.tune || 0) + ((p.sampleFine || 0) / 100)) - rootNote;
-    src.playbackRate.setValueAtTime(Math.max(0.125, Math.min(8, Math.pow(2, semis / 12))), t);
+    src.playbackRate.setValueAtTime(Math.max(0.03125, Math.min(32, Math.pow(2, semis / 12))), t);
 
     const mode = p.sampleMode || (p.sampleLoop ? 'loop' : 'oneshot');
     const loopOn = mode === 'loop';
@@ -783,7 +783,7 @@ export class AudioEngine {
       src.buffer = buf;
       const rootNote = track.sampleRoot ?? 60;
       const semis = (note + (track.tune || 0) + ((track.sampleFine || 0) / 100)) - rootNote;
-      src.playbackRate.setValueAtTime(Math.max(0.125, Math.min(8, Math.pow(2, semis / 12))), t);
+      src.playbackRate.setValueAtTime(Math.max(0.03125, Math.min(32, Math.pow(2, semis / 12))), t);
       const mode = track.sampleMode || (track.sampleLoop ? 'loop' : 'gate');
       if (mode === 'loop') {
         src.loop = true;

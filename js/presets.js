@@ -251,7 +251,23 @@ export const SYNTH_PRESETS = [
   { id: 'pluck-bubble', cat: 'pluck', engine: 'pluck', name: 'Reso Bubble', note: 67, tune: 0, decay: 0.18, filter: 0.76, drive: 0.72, reverb: 0.28, delay: 0.42, level: 0.66 },
   { id: 'lofi-mellotron', cat: 'lofi', engine: 'lofi', name: 'Tape Flute', note: 62, tune: 0, decay: 0.76, filter: 0.34, drive: 0.42, reverb: 0.66, delay: 0.38, level: 0.58 },
   { id: 'lofi-dream', cat: 'lofi', engine: 'lofi', name: 'Vapor Keys', note: 57, tune: 0, decay: 0.88, filter: 0.3, drive: 0.54, reverb: 0.74, delay: 0.5, level: 0.56 },
-  { id: 'lofi-toy', cat: 'lofi', engine: 'lofi', name: 'Toy Piano', note: 72, tune: 0, decay: 0.32, filter: 0.58, drive: 0.32, reverb: 0.44, delay: 0.28, level: 0.64 }
+  { id: 'lofi-toy', cat: 'lofi', engine: 'lofi', name: 'Toy Piano', note: 72, tune: 0, decay: 0.32, filter: 0.58, drive: 0.32, reverb: 0.44, delay: 0.28, level: 0.64 },
+
+  // EXTRA PIANO / KEYS (+6)
+  { id: 'fm-grand-ep', cat: 'fm', engine: 'fm', name: 'Grand EP', note: 60, tune: 0, decay: 0.78, filter: 0.72, drive: 0.22, reverb: 0.38, delay: 0.2, level: 0.72 },
+  { id: 'fm-neosoul', cat: 'fm', engine: 'fm', name: 'Neo-Soul EP', note: 57, tune: 0, decay: 0.7, filter: 0.54, drive: 0.3, reverb: 0.42, delay: 0.26, level: 0.7 },
+  { id: 'fm-tack', cat: 'fm', engine: 'fm', name: 'Bright Tack', note: 64, tune: 0, decay: 0.44, filter: 0.88, drive: 0.4, reverb: 0.28, delay: 0.22, level: 0.68 },
+  { id: 'lofi-upright', cat: 'lofi', engine: 'lofi', name: 'Warm Upright', note: 55, tune: 0, decay: 0.66, filter: 0.42, drive: 0.22, reverb: 0.48, delay: 0.16, level: 0.7 },
+  { id: 'lofi-piano', cat: 'lofi', engine: 'lofi', name: 'Lo-Fi Piano', note: 60, tune: 0, decay: 0.72, filter: 0.36, drive: 0.38, reverb: 0.56, delay: 0.3, level: 0.66 },
+  { id: 'fm-celesta', cat: 'fm', engine: 'fm', name: 'Soft Celesta', note: 72, tune: 0, decay: 0.62, filter: 0.78, drive: 0.18, reverb: 0.52, delay: 0.36, level: 0.62 },
+
+  // EXTRA BASS (+6)
+  { id: 'bass-subpunch', cat: 'bass', engine: 'bass', name: 'Sub Punch', note: 33, tune: 0, decay: 0.48, filter: 0.24, drive: 0.36, reverb: 0.02, delay: 0.0, level: 0.9 },
+  { id: 'bass-slapfm', cat: 'bass', engine: 'fm', name: 'Slap FM Bass', note: 38, tune: 0, decay: 0.28, filter: 0.76, drive: 0.68, reverb: 0.08, delay: 0.12, level: 0.8 },
+  { id: 'bass-deephouse', cat: 'bass', engine: 'bass', name: 'Deep House', note: 36, tune: 0, decay: 0.32, filter: 0.34, drive: 0.28, reverb: 0.06, delay: 0.08, level: 0.86 },
+  { id: 'bass-funk', cat: 'bass', engine: 'bass', name: 'Synth Funk', note: 40, tune: 0, decay: 0.24, filter: 0.62, drive: 0.5, reverb: 0.06, delay: 0.1, level: 0.82 },
+  { id: 'bass-garage', cat: 'bass', engine: 'fm', name: 'Garage Wobble', note: 35, tune: 0, decay: 0.52, filter: 0.44, drive: 0.62, reverb: 0.1, delay: 0.14, level: 0.82 },
+  { id: 'bass-fretless', cat: 'bass', engine: 'bass', name: 'Warm Fretless', note: 38, tune: 0, decay: 0.64, filter: 0.3, drive: 0.18, reverb: 0.14, delay: 0.06, level: 0.84 }
 ];
 
 export function applyDrumKit(track, kitId) {

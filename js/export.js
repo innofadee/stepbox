@@ -38,7 +38,7 @@ function renderOfflineSample(ctx, dest, buf, p, rootNote, note, vel, t, gateSec,
   const src = ctx.createBufferSource();
   src.buffer = buf;
   const semis = (note + (p.tune || 0) + ((p.sampleFine || 0) / 100)) - rootNote;
-  src.playbackRate.setValueAtTime(Math.max(0.125, Math.min(8, Math.pow(2, semis / 12))), t);
+  src.playbackRate.setValueAtTime(Math.max(0.03125, Math.min(32, Math.pow(2, semis / 12))), t);
 
   const mode = p.sampleMode || (p.sampleLoop ? 'loop' : 'oneshot');
   if (mode === 'loop') {

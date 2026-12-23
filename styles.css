@@ -3865,3 +3865,31 @@ input[type="range"]::-moz-range-thumb {
     border-radius: 4px;
   }
 }
+
+/* Unified Inbuilt Dialog Modal (matches sound picker sheet) */
+.app-dialog-sheet {
+  max-width: 400px;
+}
+
+.app-dialog-input {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  outline: none;
+}
+
+.app-dialog-input:focus {
+  border-color: var(--accent);
+}
+
+.app-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}

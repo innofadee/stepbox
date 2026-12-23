@@ -107,6 +107,59 @@ function showToast(msg) {
   toastTimer = window.setTimeout(() => el.classList.remove('show'), 2100);
 }
 
+function showAppDialog({ title = 'CONFIRM', message = '', inputValue = null, confirmText = 'OK', danger = false } = {}) {
+  return new Promise((resolve) => {
+    const modal = $('app-dialog-modal');
+    const titleEl = $('app-dialog-title');
+    const msgEl = $('app-dialog-msg');
+    const inputEl = $('app-dialog-input');
+    const okBtn = $('btn-app-dialog-ok');
+    const cancelBtn = $('btn-app-dialog-cancel');
+    if (!modal || !okBtn || !cancelBtn) {
+      resolve(inputValue !== null ? null : false);
+      return;
+    }
+
+    const isPrompt = inputValue !== null;
+    if (titleEl) titleEl.textContent = title;
+    if (msgEl) {
+      msgEl.textContent = message;
+      msgEl.classList.toggle('hidden', !message);
+    }
+    if (inputEl) {
+      inputEl.classList.toggle('hidden', !isPrompt);
+      inputEl.value = isPrompt ? String(inputValue) : '';
+    }
+    okBtn.textContent = confirmText;
+    okBtn.classList.toggle('btn-danger-soft', danger);
+    okBtn.classList.toggle('btn-accent', !danger);
+
+    const finish = (val) => {
+      modal.classList.add('hidden');
+      okBtn.onclick = null;
+      cancelBtn.onclick = null;
+      modal.onclick = null;
+      if (inputEl) inputEl.onkeydown = null;
+      resolve(val);
+    };
+
+    okBtn.onclick = () => finish(isPrompt ? inputEl.value : true);
+    cancelBtn.onclick = () => finish(isPrompt ? null : false);
+    modal.onclick = (e) => { if (e.target === modal) finish(isPrompt ? null : false); };
+    if (inputEl && isPrompt) {
+      inputEl.onkeydown = (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); finish(inputEl.value); }
+        if (e.key === 'Escape') { e.preventDefault(); finish(null); }
+      };
+    }
+
+    modal.classList.remove('hidden');
+    if (inputEl && isPrompt) {
+      window.setTimeout(() => { inputEl.focus(); inputEl.select(); }, 30);
+    }
+  });
+}
+
 function haptic(ms = 10) {
   try { navigator.vibrate?.(ms); } catch (_) {}
 }
@@ -1504,7 +1557,12 @@ function renderSampleLibrary() {
     });
 
     row.querySelector('[data-act="ren"]').addEventListener('click', async () => {
-      const next = window.prompt('Rename sample:', rec.name);
+      const next = await showAppDialog({
+        title: 'RENAME SAMPLE',
+        message: 'Enter a new name for this sample:',
+        inputValue: rec.name,
+        confirmText: 'SAVE'
+      });
       if (!next || !next.trim()) return;
       const trimmed = next.trim().slice(0, 32);
       rec.name = trimmed;
@@ -1521,7 +1579,13 @@ function renderSampleLibrary() {
     });
 
     row.querySelector('[data-act="del"]').addEventListener('click', async () => {
-      if (!window.confirm(`Delete "${rec.name}" from library?`)) return;
+      const ok = await showAppDialog({
+        title: 'DELETE SAMPLE',
+        message: `Delete "${rec.name}" from the library?`,
+        confirmText: 'DELETE',
+        danger: true
+      });
+      if (!ok) return;
       audio.setSampleBuffer(rec.id, null);
       try { await deleteSampleRecord(rec.id); } catch (_) {}
       sampleLibRecords = sampleLibRecords.filter((x) => x.id !== rec.id);
@@ -4244,8 +4308,14 @@ function bindEvents() {
     showToast('Demo project loaded');
   });
 
-  $('btn-reset-all').addEventListener('click', () => {
-    if (!window.confirm('Reset all patterns and settings back to the default demo project?')) return;
+  $('btn-reset-all').addEventListener('click', async () => {
+    const ok = await showAppDialog({
+      title: 'RESET PROJECT',
+      message: 'Reset all patterns and settings back to the default demo project?',
+      confirmText: 'RESET',
+      danger: true
+    });
+    if (!ok) return;
     clearProjectStorage();
     sequencer.stop();
     clearTransientRuntime();
