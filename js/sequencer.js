@@ -125,6 +125,9 @@ export class Sequencer {
   }
 
   _scheduleStep(stepIdx, time, state, pattern) {
+    if (state.metronome && stepIdx % 4 === 0 && typeof this.audio.playClick === 'function') {
+      this.audio.playClick(stepIdx % 16 === 0, time);
+    }
     const hasSolo = state.tracks.some((t) => t.solo);
     const delayMs = Math.max(0, (time - this.audio.currentTime) * 1000);
     const stepDur = (60.0 / Math.max(40, state.bpm)) * 0.25;

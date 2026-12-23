@@ -567,6 +567,24 @@ export class AudioEngine {
     this.lastEvent = { trackId, label, time: performance.now() };
   }
 
+  playClick(accent = false, time = null) {
+    if (!this.ctx) this.init();
+    if (!this.ctx) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    const t = time !== null ? time : this.ctx.currentTime + 0.002;
+    const osc = this.ctx.createOscillator();
+    const env = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(accent ? 1320 : 880, t);
+    env.gain.setValueAtTime(0.001, t);
+    env.gain.linearRampToValueAtTime(accent ? 0.22 : 0.12, t + 0.002);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+    osc.connect(env);
+    env.connect(this.masterGain || this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.05);
+  }
+
   setSampleBuffer(key, audioBuffer, meta = null) {
     if (!key) return;
     if (audioBuffer) {

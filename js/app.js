@@ -261,6 +261,8 @@ function applyLastStepInput(track, step) {
 function syncRibbonUI() {
   const track = getSelectedTrack();
   const isDrum = Boolean(track.isDrum);
+  if ($('btn-track-oct-down')) $('btn-track-oct-down').classList.toggle('hidden', isDrum);
+  if ($('btn-track-oct-up')) $('btn-track-oct-up').classList.toggle('hidden', isDrum);
   document.querySelectorAll('.ribbon-tab').forEach((btn) => {
     const id = btn.dataset.ribbon;
     if (isDrum && (id === 'note' || id === 'arp')) {
@@ -2290,6 +2292,7 @@ function renderAll() {
   renderMidiChannelGrid();
   applyTheme();
   if ($('btn-bpm-lock')) $('btn-bpm-lock').classList.toggle('active', Boolean(state.bpmLock));
+  if ($('btn-metronome')) $('btn-metronome').classList.toggle('active', Boolean(state.metronome));
   if ($('btn-shift')) $('btn-shift').classList.toggle('active', shiftActive);
   renderChainBar();
   renderSkiffKnobs();
@@ -2490,6 +2493,17 @@ function bindEvents() {
     }
   });
 
+  if ($('btn-metronome')) {
+    $('btn-metronome').addEventListener('click', () => {
+      audio.unlock();
+      state.metronome = !state.metronome;
+      $('btn-metronome').classList.toggle('active', state.metronome);
+      if (state.metronome) audio.playClick(true);
+      scheduleSave();
+      showToast(state.metronome ? 'METRONOME ON' : 'METRONOME OFF');
+    });
+  }
+
   $('swing-slider').addEventListener('input', (e) => {
     state.swing = Number(e.target.value);
     $('swing-val').textContent = `${state.swing}%`;
@@ -2570,6 +2584,27 @@ function bindEvents() {
       showToast(`Copied P${fromP} → P${dstPage + 1}`);
     });
   }
+
+  // Whole-track octave transpose in SEQ -> ACT
+  const transposeTrackOct = (deltaSemis) => {
+    const track = getSelectedTrack();
+    if (track.isDrum) return;
+    const steps = getCurrentPattern().tracks[track.id];
+    pushUndo();
+    steps.forEach((s) => {
+      if (!s) return;
+      s.note = Math.max(24, Math.min(96, (s.note ?? track.defaultNote) + deltaSemis));
+      if (Array.isArray(s.notes) && s.notes.length) {
+        s.notes = s.notes.map((n) => Math.max(24, Math.min(96, n + deltaSemis)));
+      }
+    });
+    track.defaultNote = Math.max(24, Math.min(96, (track.defaultNote ?? 48) + deltaSemis));
+    scheduleSave();
+    renderSeqView();
+    showToast(`${track.name} ${deltaSemis > 0 ? '+1' : '-1'} OCT`);
+  };
+  if ($('btn-track-oct-down')) $('btn-track-oct-down').addEventListener('click', () => transposeTrackOct(-12));
+  if ($('btn-track-oct-up')) $('btn-track-oct-up').addEventListener('click', () => transposeTrackOct(12));
 
   // Sequencer quick actions
   $('btn-seq-clear').addEventListener('click', () => {

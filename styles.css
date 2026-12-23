@@ -3336,3 +3336,169 @@ input[type="range"]::-moz-range-thumb {
 .perf-fx-pad.xy-dragging {
   box-shadow: 0 0 0 2px var(--fc, var(--accent)), 0 0 20px color-mix(in srgb, var(--fc, var(--accent)) 45%, transparent);
 }
+
+/* Prevent SEQ header / P1-P4 buttons from wrapping onto a second row */
+.seq-header {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.seq-header .panel-title-group {
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.seq-header .panel-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.seq-header .seq-actions,
+.seq-header .page-buttons {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.seq-header .page-buttons .btn-chip {
+  padding: 4px 6px;
+  min-height: 26px;
+  font-size: 0.62rem;
+}
+
+@media (max-width: 480px) {
+  .seq-header .panel-title {
+    display: none;
+  }
+}
+
+/* Metronome active pill */
+#btn-metronome.active {
+  background: var(--accent);
+  color: #0b0813;
+  border-color: var(--accent);
+}
+
+/* ============================================
+   MOBILE LANDSCAPE PURPOSE-BUILT SPLIT LAYOUT
+   ============================================ */
+@media (orientation: landscape) and (max-height: 560px) {
+  .workspace {
+    flex-direction: row;
+  }
+
+  /* Left vertical track rail uses horizontal width & frees height */
+  .track-rail {
+    width: 102px;
+    flex-shrink: 0;
+    border-bottom: 0;
+    border-right: 1px solid var(--border);
+    padding: 5px;
+    overflow-y: auto;
+  }
+
+  .track-list {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .track-pill {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 30px;
+    padding: 4px 6px;
+  }
+
+  .track-pill-top {
+    order: 2;
+  }
+
+  .track-num {
+    display: none;
+  }
+
+  .track-name {
+    font-size: 0.62rem;
+  }
+
+  /* Compact top strip & deck */
+  .top-strip {
+    padding: 3px 8px;
+  }
+
+  .skiff-deck .oled-bezel canvas {
+    height: 44px;
+  }
+
+  /* SEQ Split View: 16-pad grid on left, Ribbon editor on right */
+  #view-seq.active {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    grid-template-rows: auto 1fr;
+    gap: 6px;
+    align-items: stretch;
+  }
+
+  #view-seq .seq-header {
+    grid-column: 1 / -1;
+  }
+
+  #view-seq .seq-docked-area {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  #view-seq .seq-docked-area .step-grid {
+    flex: 1;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+  }
+
+  #view-seq .seq-docked-area .step-pad {
+    min-height: 0;
+    padding: 4px 5px;
+  }
+
+  #view-seq .seq-ribbon {
+    min-height: 0;
+    height: 100%;
+  }
+
+  #view-seq .seq-dual-mini-piano .seq-mini-piano {
+    height: 48px;
+  }
+
+  /* KEYS: maximize keyboard height in landscape */
+  #view-keys .view-hint {
+    display: none;
+  }
+
+  #view-keys .dual-keys-wrap {
+    gap: 6px;
+  }
+
+  #view-keys .dual-piano-board {
+    height: clamp(78px, 24dvh, 120px);
+  }
+
+  /* FX: 5-column grid fits all 10 pads cleanly on screen */
+  #view-fx .perf-fx-grid {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 5px;
+  }
+
+  #view-fx .perf-fx-pad {
+    min-height: 52px;
+    padding: 6px 7px;
+  }
+
+  /* Tab bar compact in landscape */
+  .tab-btn {
+    min-height: 36px;
+    padding: 3px 2px;
+  }
+}
