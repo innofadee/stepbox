@@ -250,7 +250,7 @@ export class AudioEngine {
 
     // Real-time buffer FX node: Tape Stop, Beat Repeat, Reverse, Bitcrush
     if (typeof this.ctx.createScriptProcessor === 'function') {
-      this.perfProc = this.ctx.createScriptProcessor(1024, 2, 2);
+      this.perfProc = this.ctx.createScriptProcessor(2048, 2, 2);
       this.perfProc.onaudioprocess = (ev) => this._processBufferFx(ev);
       this.perfGate.connect(this.perfProc);
       this.perfProc.connect(this.compressor);
@@ -320,11 +320,11 @@ export class AudioEngine {
     this.flangerLfo.frequency.setTargetAtTime(Math.max(0.08, this.fxState.modRate || 0.45), now, 0.04);
     this.phaserLfo.frequency.setTargetAtTime(Math.max(0.08, (this.fxState.modRate || 0.45) * 1.4), now, 0.04);
 
-    // Vinyl Sim
+    // Vinyl Sim (strictly silence crackle when amount is near zero)
     const vinylAmt = this.perfFx.vinyl ? Math.max(0.72, this.fxState.vinylAmount) : (this.fxState.vinylAmount || 0);
     const vinylCutoff = 20000 - vinylAmt * 15500;
     this.vinylFilter.frequency.setTargetAtTime(Math.max(2400, vinylCutoff), now, 0.04);
-    this.vinylGain.gain.setTargetAtTime(vinylAmt * 0.22, now, 0.05);
+    this.vinylGain.gain.setTargetAtTime(vinylAmt < 0.01 ? 0 : vinylAmt * 0.18, now, 0.03);
   }
 
   setPerfFx(key, active) {

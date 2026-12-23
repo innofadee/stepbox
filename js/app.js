@@ -2367,19 +2367,19 @@ function openFxXyModal(def) {
     moveAt(e);
   };
   pad.onpointermove = (e) => { if (active) moveAt(e); };
-  const stopDrag = (e) => {
-    if (!active) return;
-    active = false;
-    if (e && pad.hasPointerCapture?.(e.pointerId)) pad.releasePointerCapture(e.pointerId);
-  };
-  pad.onpointerup = stopDrag;
-  pad.onpointercancel = stopDrag;
-
   const closeModal = () => {
     if (!fxLatch) audio.setPerfFx(def.key, false);
     modal.classList.add('hidden');
     renderFxView();
   };
+  const stopDrag = (e) => {
+    if (!active) return;
+    active = false;
+    if (e && pad.hasPointerCapture?.(e.pointerId)) pad.releasePointerCapture(e.pointerId);
+    closeModal();
+  };
+  pad.onpointerup = stopDrag;
+  pad.onpointercancel = stopDrag;
   if ($('btn-fx-xy-close')) $('btn-fx-xy-close').onclick = closeModal;
   if ($('btn-fx-xy-reset')) {
     $('btn-fx-xy-reset').onclick = () => {
@@ -3823,8 +3823,12 @@ function bindEvents() {
   });
   $('btn-fx-panic').addEventListener('click', () => {
     PERF_FX_DEFS.forEach((d) => audio.setPerfFx(d.key, false));
+    state.fx.vinylAmount = 0;
+    audio.allNotesOff(0.06);
+    audio.updateFx(state.fx, state.bpm);
+    scheduleSave();
     renderFxView();
-    showToast('All live FX cleared');
+    showToast('All live FX, vinyl & held notes cleared');
   });
 
   // Mixer
