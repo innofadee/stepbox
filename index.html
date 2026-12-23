@@ -46,7 +46,7 @@
       <div class="splash-rule"></div>
       <div class="splash-meta">
         <span class="splash-by">by innofadee</span>
-        <span class="splash-ver">v1.3.0</span>
+        <span class="splash-ver">v1.3.1</span>
       </div>
     </div>
   </div>
@@ -66,7 +66,7 @@
           <rect x="7" y="21" width="18" height="3" rx="1.5" class="logo-pad-a"/>
         </svg>
         <span class="brand-name">STEPBOX</span>
-        <span class="brand-sub">v1.3.0</span>
+        <span class="brand-sub">v1.3.1</span>
       </div>
 
       <div class="transport-controls">
@@ -317,6 +317,7 @@
                   <button id="btn-seq-rand" class="btn-chip" type="button">RAND</button>
                   <button id="btn-seq-fill" class="btn-chip" type="button">FILL</button>
                   <button id="btn-seq-clear" class="btn-chip btn-danger-soft" type="button">CLR</button>
+                  <button id="btn-seq-clear-all" class="btn-chip btn-danger-soft" type="button" title="Clear all lanes / steps of current track">CLR ALL</button>
                 </div>
               </div>
             </div>
@@ -474,7 +475,7 @@
           <div class="panel-header">
             <div class="panel-title-group">
               <h2 class="panel-title">PLAYER FX</h2>
-              <span class="hint-text">Hold &amp; drag pad ↑/↓ ←/→ to tweak live · Or enable LATCH</span>
+              <span class="hint-text">Tap/Hold to throw · Long-press pad for XY pop-up</span>
             </div>
             <div class="seq-actions">
               <button id="btn-fx-latch" class="btn-chip" type="button">LATCH: OFF</button>
@@ -519,6 +520,14 @@
           </div>
 
           <div class="mix-grid" id="mixer-channels"></div>
+
+          <div class="card">
+            <div class="card-head-row">
+              <h3 class="sub-title" style="margin:0;">DRUM LANE MIXER (T1)</h3>
+              <button id="btn-drum-unmute-all" class="btn-chip" type="button">UNMUTE LANES</button>
+            </div>
+            <div id="drum-mixer-lanes" class="drum-mix-grid"></div>
+          </div>
 
           <div class="card">
             <h3 class="sub-title" style="margin:0;">MASTER OUTPUT</h3>
@@ -576,7 +585,7 @@
               <div id="install-hint" class="install-hint hidden">
                 <button id="btn-install-pwa" class="btn-chip btn-accent" type="button">INSTALL APP</button>
               </div>
-              <p class="card-note" style="margin-top:6px;">StepBox <strong>v1.3.0</strong> · by <strong>innofadee</strong></p>
+              <p class="card-note" style="margin-top:6px;">StepBox <strong>v1.3.1</strong> · by <strong>innofadee</strong></p>
             </div>
           </div>
         </section>
@@ -618,6 +627,26 @@
     </nav>
   </div>
 
+  <div id="fx-xy-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="FX XY Pad">
+    <div class="modal-sheet fx-xy-modal-sheet">
+      <div class="modal-head">
+        <span id="fx-xy-modal-title" class="panel-title">FX XY PAD</span>
+        <div class="mode-switch">
+          <button id="btn-fx-xy-reset" class="btn-chip" type="button">RESET</button>
+          <button id="btn-fx-xy-close" class="btn-chip btn-accent" type="button">DONE</button>
+        </div>
+      </div>
+      <div class="card-head-row">
+        <span id="fx-xy-modal-desc" class="hint-text">Drag to modulate effect in real time</span>
+        <span id="fx-xy-modal-readout" class="strip-label">—</span>
+      </div>
+      <div id="fx-xy-modal-pad" class="fx-xy-pad fx-xy-pad-lg" role="application" aria-label="Pop-up XY Touch Pad">
+        <div id="fx-xy-modal-dot" class="fx-xy-dot"></div>
+        <span id="fx-xy-modal-lx" class="fx-xy-lbl fx-xy-lbl-x">X →</span>
+        <span id="fx-xy-modal-ly" class="fx-xy-lbl fx-xy-lbl-y">↑ Y</span>
+      </div>
+    </div>
+  </div>
   <div id="preset-picker-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Quick sound picker">
     <div class="modal-sheet">
       <div class="modal-head">

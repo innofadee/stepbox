@@ -1959,6 +1959,188 @@ const PERF_FX_DEFS = [
   { key: 'dlyThrow', name: 'DLY THROW', desc: 'Dub echo feedback burst', color: '#f472b6' }
 ];
 
+function openFxXyModal(def) {
+  const modal = $('fx-xy-modal');
+  const pad = $('fx-xy-modal-pad');
+  const dot = $('fx-xy-modal-dot');
+  const title = $('fx-xy-modal-title');
+  const desc = $('fx-xy-modal-desc');
+  const readout = $('fx-xy-modal-readout');
+  const lx = $('fx-xy-modal-lx');
+  const ly = $('fx-xy-modal-ly');
+  if (!modal || !pad) return;
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const specs = {
+    lpf: {
+      lx: 'FREQ →', ly: '↑ RESO (Q)',
+      get: () => [0.3, 0.35],
+      set: (x, y) => {
+        const f = Math.round(120 + x * 5800);
+        const q = Number((0.7 + y * 13).toFixed(1));
+        if (audio.perfLpf && audio.ctx) {
+          audio.perfLpf.frequency.setTargetAtTime(f, audio.ctx.currentTime, 0.02);
+          audio.perfLpf.Q.setTargetAtTime(q, audio.ctx.currentTime, 0.02);
+        }
+        return `${f}Hz · Q ${q}`;
+      },
+      reset: () => {
+        if (audio.perfLpf && audio.ctx) {
+          audio.perfLpf.frequency.setTargetAtTime(480, audio.ctx.currentTime, 0.02);
+          audio.perfLpf.Q.setTargetAtTime(4.5, audio.ctx.currentTime, 0.02);
+        }
+      }
+    },
+    hpf: {
+      lx: 'FREQ →', ly: '↑ RESO (Q)',
+      get: () => [0.25, 0.3],
+      set: (x, y) => {
+        const f = Math.round(180 + x * 8800);
+        const q = Number((0.7 + y * 11).toFixed(1));
+        if (audio.perfHpf && audio.ctx) {
+          audio.perfHpf.frequency.setTargetAtTime(f, audio.ctx.currentTime, 0.02);
+          audio.perfHpf.Q.setTargetAtTime(q, audio.ctx.currentTime, 0.02);
+        }
+        return `${f}Hz · Q ${q}`;
+      },
+      reset: () => {
+        if (audio.perfHpf && audio.ctx) {
+          audio.perfHpf.frequency.setTargetAtTime(1600, audio.ctx.currentTime, 0.02);
+          audio.perfHpf.Q.setTargetAtTime(3.8, audio.ctx.currentTime, 0.02);
+        }
+      }
+    },
+    revThrow: {
+      lx: 'REV MIX →', ly: '↑ DECAY',
+      get: () => [state.fx.reverbMix ?? 0.28, ((state.fx.reverbDecay ?? 2.3) - 0.4) / 4.1],
+      set: (x, y) => {
+        state.fx.reverbMix = Number(x.toFixed(2));
+        state.fx.reverbDecay = Number((0.4 + y * 4.1).toFixed(2));
+        audio.updateFx(state.fx, state.bpm);
+        scheduleSave();
+        return `REV ${Math.round(state.fx.reverbMix * 100)}% · ${state.fx.reverbDecay.toFixed(1)}s`;
+      },
+      reset: () => {
+        state.fx.reverbMix = 0.28;
+        state.fx.reverbDecay = 2.3;
+        audio.updateFx(state.fx, state.bpm);
+        scheduleSave();
+      }
+    },
+    dlyThrow: {
+      lx: 'DLY MIX →', ly: '↑ FDBK',
+      get: () => [state.fx.delayMix ?? 0.24, (state.fx.delayFeedback ?? 0.44) / 0.85],
+      set: (x, y) => {
+        state.fx.delayMix = Number(x.toFixed(2));
+        state.fx.delayFeedback = Number((y * 0.85).toFixed(2));
+        audio.updateFx(state.fx, state.bpm);
+        scheduleSave();
+        return `DLY ${Math.round(state.fx.delayMix * 100)}% · FB ${Math.round(state.fx.delayFeedback * 100)}%`;
+      },
+      reset: () => {
+        state.fx.delayMix = 0.24;
+        state.fx.delayFeedback = 0.44;
+        audio.updateFx(state.fx, state.bpm);
+        scheduleSave();
+      }
+    },
+    vinyl: {
+      lx: 'MOD MIX →', ly: '↑ VINYL',
+      get: () => [state.fx.modMix ?? 0.38, state.fx.vinylAmount ?? 0],
+      set: (x, y) => {
+        state.fx.modMix = Number(x.toFixed(2));
+        state.fx.vinylAmount = Number(y.toFixed(2));
+        audio.updateFx(state.fx, state.bpm);
+        scheduleSave();
+        return `MOD ${Math.round(state.fx.modMix * 100)}% · VNYL ${Math.round(state.fx.vinylAmount * 100)}%`;
+      },
+      reset: () => {
+        state.fx.modMix = 0.38;
+        state.fx.vinylAmount = 0;
+        audio.updateFx(state.fx, state.bpm);
+        scheduleSave();
+      }
+    }
+  };
+  const spec = specs[def.key] || {
+    lx: 'MOD MIX →', ly: '↑ DELAY',
+    get: () => [state.fx.modMix ?? 0.38, state.fx.delayMix ?? 0.24],
+    set: (x, y) => {
+      state.fx.modMix = Number(x.toFixed(2));
+      state.fx.delayMix = Number(y.toFixed(2));
+      audio.updateFx(state.fx, state.bpm);
+      scheduleSave();
+      return `MOD ${Math.round(x * 100)}% · DLY ${Math.round(y * 100)}%`;
+    },
+    reset: () => {
+      state.fx.modMix = 0.38;
+      state.fx.delayMix = 0.24;
+      audio.updateFx(state.fx, state.bpm);
+      scheduleSave();
+    }
+  };
+
+  audio.unlock();
+  audio.setPerfFx(def.key, true);
+  if (title) title.textContent = `${def.name} XY`;
+  if (desc) desc.textContent = def.desc;
+  if (lx) lx.textContent = spec.lx;
+  if (ly) ly.textContent = spec.ly;
+  pad.style.setProperty('--accent', def.color);
+
+  const [initX, initY] = spec.get().map((v) => clamp(v, 0, 1));
+  const placeDot = (x, y) => {
+    if (dot) {
+      dot.style.left = `${Math.round(x * 100)}%`;
+      dot.style.top = `${Math.round((1 - y) * 100)}%`;
+    }
+  };
+  placeDot(initX, initY);
+  if (readout) readout.textContent = spec.set(initX, initY);
+
+  let active = false;
+  const moveAt = (e) => {
+    const r = pad.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const x = clamp((e.clientX - r.left) / r.width, 0, 1);
+    const y = clamp(1 - (e.clientY - r.top) / r.height, 0, 1);
+    placeDot(x, y);
+    if (readout) readout.textContent = spec.set(x, y);
+  };
+  pad.onpointerdown = (e) => {
+    e.preventDefault();
+    active = true;
+    haptic(8);
+    pad.setPointerCapture?.(e.pointerId);
+    moveAt(e);
+  };
+  pad.onpointermove = (e) => { if (active) moveAt(e); };
+  const stopDrag = (e) => {
+    if (!active) return;
+    active = false;
+    if (e && pad.hasPointerCapture?.(e.pointerId)) pad.releasePointerCapture(e.pointerId);
+  };
+  pad.onpointerup = stopDrag;
+  pad.onpointercancel = stopDrag;
+
+  const closeModal = () => {
+    if (!fxLatch) audio.setPerfFx(def.key, false);
+    modal.classList.add('hidden');
+    renderFxView();
+  };
+  if ($('btn-fx-xy-close')) $('btn-fx-xy-close').onclick = closeModal;
+  if ($('btn-fx-xy-reset')) {
+    $('btn-fx-xy-reset').onclick = () => {
+      spec.reset();
+      const [rx, ry] = spec.get().map((v) => clamp(v, 0, 1));
+      placeDot(rx, ry);
+      if (readout) readout.textContent = spec.set(rx, ry);
+    };
+  }
+  modal.onclick = (e) => { if (e.target === modal) closeModal(); };
+  modal.classList.remove('hidden');
+}
+
 function renderFxView() {
   const padGrid = $('perf-fx-grid');
   padGrid.innerHTML = '';
@@ -1988,11 +2170,14 @@ function renderFxView() {
       let baseMod = state.fx.modMix ?? 0.38;
       let baseVnyl = state.fx.vinylAmount ?? 0;
 
+      let holdTimer = null;
+      let openedModal = false;
       const on = (e) => {
         if (e.pointerType === 'mouse') e.preventDefault();
         audio.unlock();
         haptic(10);
         dragging = true;
+        openedModal = false;
         startX = e.clientX;
         startY = e.clientY;
         baseRev = state.fx.reverbMix ?? 0.28;
@@ -2004,12 +2189,20 @@ function renderFxView() {
         pad.setPointerCapture?.(e.pointerId);
         audio.setPerfFx(def.key, true);
         pad.classList.add('active');
+        holdTimer = window.setTimeout(() => {
+          holdTimer = null;
+          openedModal = true;
+          dragging = false;
+          haptic(18);
+          openFxXyModal(def);
+        }, 380);
       };
       const move = (e) => {
         if (!dragging) return;
         const dx = (e.clientX - startX) / 110;
         const dy = (startY - e.clientY) / 110;
         if (Math.abs(dx) < 0.08 && Math.abs(dy) < 0.08) return;
+        if (holdTimer) { window.clearTimeout(holdTimer); holdTimer = null; }
         pad.classList.add('xy-dragging');
         const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
         if (def.key === 'lpf' && audio.perfLpf && audio.ctx) {
@@ -2046,6 +2239,8 @@ function renderFxView() {
         }
       };
       const off = (e) => {
+        if (holdTimer) { window.clearTimeout(holdTimer); holdTimer = null; }
+        if (openedModal) { openedModal = false; return; }
         if (!dragging) return;
         dragging = false;
         pad.classList.remove('xy-dragging');
@@ -2184,6 +2379,51 @@ function renderMixer() {
     { key: 'master', label: 'MASTER VOL', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
     { key: 'vinylAmount', label: 'VINYL WARMTH', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` }
   ]);
+
+  const drumMixWrap = $('drum-mixer-lanes');
+  const drumTrack = state.tracks[0];
+  if (drumMixWrap && drumTrack?.isDrum) {
+    drumMixWrap.innerHTML = '';
+    drumTrack.lanes.forEach((lane, lIdx) => {
+      const card = document.createElement('div');
+      card.className = `drum-mix-ch ${lane.mute ? 'muted' : ''}`;
+      card.style.setProperty('--lc', lane.color);
+      const lvlPct = Math.round((lane.level ?? 0.8) * 100);
+      const panVal = lane.pan ?? 0;
+      const fmtPan = (v) => (Math.abs(v) < 0.04 ? 'C' : v < 0 ? `L${Math.round(-v * 100)}` : `R${Math.round(v * 100)}`);
+      card.innerHTML = `
+        <div class="drum-mix-head">
+          <span>${lane.short}</span>
+          <button type="button" class="track-mute-btn ${lane.mute ? 'muted' : ''}" data-dmute="${lIdx}">M</button>
+        </div>
+        <div class="knob-row">
+          <label>LVL <span data-dlvl="${lIdx}">${lvlPct}%</span></label>
+          <input type="range" min="0" max="1" step="0.01" value="${lane.level ?? 0.8}" data-dinput-lvl="${lIdx}" />
+        </div>
+        <div class="knob-row">
+          <label>PAN <span data-dpan="${lIdx}">${fmtPan(panVal)}</span></label>
+          <input type="range" min="-1" max="1" step="0.02" value="${panVal}" data-dinput-pan="${lIdx}" />
+        </div>
+      `;
+      card.querySelector('[data-dmute]').addEventListener('click', () => {
+        lane.mute = !lane.mute;
+        scheduleSave();
+        renderMixer();
+        if (currentView === 'seq') renderSeqView();
+      });
+      card.querySelector('[data-dinput-lvl]').addEventListener('input', (e) => {
+        lane.level = Number(e.target.value);
+        card.querySelector(`[data-dlvl="${lIdx}"]`).textContent = `${Math.round(lane.level * 100)}%`;
+        scheduleSave();
+      });
+      card.querySelector('[data-dinput-pan]').addEventListener('input', (e) => {
+        lane.pan = Number(e.target.value);
+        card.querySelector(`[data-dpan="${lIdx}"]`).textContent = fmtPan(lane.pan);
+        scheduleSave();
+      });
+      drumMixWrap.appendChild(card);
+    });
+  }
 }
 
 // --- MIDI ---
@@ -2622,6 +2862,25 @@ function bindEvents() {
     renderSeqView();
     renderPatternBar();
   });
+
+  if ($('btn-seq-clear-all')) {
+    $('btn-seq-clear-all').addEventListener('click', () => {
+      pushUndo();
+      const track = getSelectedTrack();
+      if (track.isDrum) {
+        getCurrentPattern().tracks[track.id].forEach((laneSteps) => {
+          laneSteps.forEach((s) => { s.active = false; });
+        });
+        showToast('Cleared ALL 6 drum lanes');
+      } else {
+        getCurrentPattern().tracks[track.id].forEach((s) => { s.active = false; });
+        showToast(`Cleared ALL steps on ${track.name}`);
+      }
+      scheduleSave();
+      renderSeqView();
+      renderPatternBar();
+    });
+  }
 
   $('btn-seq-fill').addEventListener('click', () => {
     pushUndo();
@@ -3246,6 +3505,16 @@ function bindEvents() {
   });
 
   // Mixer
+  if ($('btn-drum-unmute-all')) {
+    $('btn-drum-unmute-all').addEventListener('click', () => {
+      const drumTrack = state.tracks[0];
+      if (drumTrack?.isDrum) drumTrack.lanes.forEach((l) => { l.mute = false; });
+      scheduleSave();
+      renderMixer();
+      if (currentView === 'seq') renderSeqView();
+      showToast('All drum lanes unmuted');
+    });
+  }
   $('btn-unmute-all').addEventListener('click', () => {
     state.tracks.forEach((t) => {
       t.mute = false;

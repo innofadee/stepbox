@@ -3502,3 +3502,55 @@ input[type="range"]::-moz-range-thumb {
     padding: 3px 2px;
   }
 }
+
+/* Drum Sub-Mixer (T1 6-lane balance inside MIX view) */
+.drum-mix-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 768px) {
+  .drum-mix-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .drum-mix-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.drum-mix-ch {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-top: 2.5px solid var(--lc, var(--accent));
+  border-radius: 10px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.drum-mix-ch.muted {
+  opacity: 0.45;
+}
+
+.drum-mix-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+/* Pop-up FX XY Pad Modal */
+.fx-xy-modal-sheet {
+  max-width: 460px;
+}
+
+.fx-xy-pad-lg {
+  height: 240px;
+}
