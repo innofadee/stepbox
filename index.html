@@ -46,7 +46,7 @@
       <div class="splash-rule"></div>
       <div class="splash-meta">
         <span class="splash-by">by innofadee</span>
-        <span class="splash-ver">v1.3.1</span>
+        <span class="splash-ver">v1.4.0</span>
       </div>
     </div>
   </div>
@@ -66,7 +66,7 @@
           <rect x="7" y="21" width="18" height="3" rx="1.5" class="logo-pad-a"/>
         </svg>
         <span class="brand-name">STEPBOX</span>
-        <span class="brand-sub">v1.3.1</span>
+        <span class="brand-sub">v1.4.0</span>
       </div>
 
       <div class="transport-controls">
@@ -359,23 +359,53 @@
             </div>
           </div>
 
-          <div id="sampler-panel" class="sampler-panel hidden" aria-label="Sampler controls">
+          <div class="synth-grid" id="synth-params"></div>
+        </section>
+
+        <!-- SAMPLE LIBRARY & EDITOR VIEW -->
+        <section id="view-sample" class="view" aria-label="Sample Library and Editor">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2 class="panel-title">SAMPLE LAB</h2>
+              <button id="sample-track-badge" class="track-badge track-badge-btn" type="button" title="Active track / drum lane">T1 DRUMS</button>
+            </div>
+            <div class="mode-switch">
+              <label class="btn-chip file-label">
+                IMPORT
+                <input id="input-import-sample" type="file" accept="audio/*" hidden />
+              </label>
+              <button id="btn-sample-rec" class="btn-chip btn-rec-mic" type="button">● REC</button>
+            </div>
+          </div>
+
+          <!-- Drum Lane Picker (shown when T1 DRUMS is selected) -->
+          <div id="sample-drum-lanes" class="drum-pad-lanes hidden" aria-label="Select drum lane to map sample"></div>
+
+          <!-- Sample Editor Panel -->
+          <div id="sampler-panel" class="sampler-panel" aria-label="Sample Editor">
             <div class="sampler-head">
               <div class="sampler-meta">
-                <span class="strip-label">SAMPLE</span>
-                <span id="sample-status" class="sample-status">No sample loaded</span>
+                <span class="strip-label">ACTIVE</span>
+                <span id="sample-status" class="sample-status">No sample mapped</span>
               </div>
               <div class="mode-switch">
-                <label class="btn-chip file-label">
-                  IMPORT
-                  <input id="input-import-sample" type="file" accept="audio/*" hidden />
-                </label>
-                <button id="btn-sample-rec" class="btn-chip btn-rec-mic" type="button">● REC</button>
-                <button id="btn-sample-clr" class="btn-chip btn-danger-soft" type="button">CLR</button>
+                <button id="btn-sample-play" class="btn-chip btn-accent" type="button">▶</button>
+                <button id="btn-sample-norm" class="btn-chip" type="button" title="Normalize peak to 95%">NORM</button>
+                <button id="btn-sample-rev" class="btn-chip" type="button" title="Reverse sample">REV</button>
+                <button id="btn-sample-crop" class="btn-chip" type="button" title="Permanently crop to Start–End">CROP</button>
+                <button id="btn-sample-clr" class="btn-chip btn-danger-soft" type="button" title="Unmap sample from current track/lane">UNMAP</button>
               </div>
             </div>
-            <canvas id="sample-waveform" class="sample-waveform"></canvas>
+            <canvas id="sample-waveform" class="sample-waveform sample-waveform-lg"></canvas>
             <div class="sampler-controls">
+              <label class="synth-select-field">
+                <span class="strip-label">MODE</span>
+                <select id="sample-mode" class="compact-select full" aria-label="Sample playback mode">
+                  <option value="oneshot">ONE-SHOT</option>
+                  <option value="gate">GATE</option>
+                  <option value="loop">LOOP</option>
+                </select>
+              </label>
               <label id="sample-root-wrap" class="synth-select-field">
                 <span class="strip-label">ROOT</span>
                 <select id="sample-root" class="compact-select full" aria-label="Sample root note"></select>
@@ -392,11 +422,47 @@
                 <label for="sample-gain">GAIN <span id="sample-gain-val">100%</span></label>
                 <input id="sample-gain" type="range" min="10" max="300" step="5" value="100" />
               </div>
-              <button id="btn-sample-loop" class="btn-chip" type="button">LOOP: OFF</button>
+              <div class="knob-row">
+                <label for="sample-fine">FINE <span id="sample-fine-val">0c</span></label>
+                <input id="sample-fine" type="range" min="-100" max="100" step="1" value="0" />
+              </div>
+              <div class="knob-row">
+                <label for="sample-fadein">FADE IN <span id="sample-fadein-val">0%</span></label>
+                <input id="sample-fadein" type="range" min="0" max="50" value="0" />
+              </div>
+              <div class="knob-row">
+                <label for="sample-fadeout">FADE OUT <span id="sample-fadeout-val">0%</span></label>
+                <input id="sample-fadeout" type="range" min="0" max="50" value="0" />
+              </div>
+            </div>
+            <div class="sample-adsr-grid">
+              <div class="knob-row">
+                <label for="sample-atk">A <span id="sample-atk-val">1%</span></label>
+                <input id="sample-atk" type="range" min="0" max="100" value="1" />
+              </div>
+              <div class="knob-row">
+                <label for="sample-dcy">D <span id="sample-dcy-val">70%</span></label>
+                <input id="sample-dcy" type="range" min="0" max="100" value="70" />
+              </div>
+              <div class="knob-row">
+                <label for="sample-sus">S <span id="sample-sus-val">100%</span></label>
+                <input id="sample-sus" type="range" min="5" max="100" value="100" />
+              </div>
+              <div class="knob-row">
+                <label for="sample-rel">R <span id="sample-rel-val">12%</span></label>
+                <input id="sample-rel" type="range" min="0" max="100" value="12" />
+              </div>
             </div>
           </div>
 
-          <div class="synth-grid" id="synth-params"></div>
+          <!-- Shared Sample Library -->
+          <div class="card sample-lib-card">
+            <div class="card-head-row">
+              <h3 class="sub-title" style="margin:0;">LIBRARY</h3>
+              <span id="sample-lib-stats" class="strip-label">0 clips · 0.00 MB</span>
+            </div>
+            <div id="sample-lib-list" class="sample-lib-list"></div>
+          </div>
         </section>
 
         <!-- KEYS / LIVE DRUM PADS VIEW (auto-switches by track type) -->
@@ -414,6 +480,7 @@
 
           <div id="piano-toolbar" class="piano-toolbar">
             <button id="btn-piano-gliss" class="btn-chip" type="button" title="Toggle slide/glissando vs tap">PLAY</button>
+            <button id="btn-keys-oct-lock" class="btn-chip active" type="button" title="Lock vertical scroll on keys so chords don't shift octaves">OCT LOCK</button>
             <button id="btn-piano-arp" class="btn-chip" type="button" title="Live arpeggiator synced to BPM">ARP</button>
             <select id="keys-chord-select" class="compact-select" aria-label="One-tap chord mode"></select>
             <button id="btn-touch-mono" class="btn-chip" type="button">POLY</button>
@@ -440,34 +507,13 @@
             </select>
           </div>
 
-          <div id="dual-keys-wrap" class="dual-keys-wrap">
-            <div class="key-row-block">
-              <div class="key-row-bar">
-                <span class="strip-label">UPPER</span>
-                <div class="key-oct-arrows">
-                  <button id="btn-upper-oct-down" class="btn-mini oct-arrow" type="button" aria-label="Upper keyboard octave down">◀</button>
-                  <span id="upper-oct-val" class="strip-label oct-readout">O4</span>
-                  <button id="btn-upper-oct-up" class="btn-mini oct-arrow" type="button" aria-label="Upper keyboard octave up">▶</button>
-                </div>
-              </div>
-              <div id="keyboard-upper" class="piano-board dual-piano-board"></div>
-            </div>
-
-            <div class="key-row-block">
-              <div class="key-row-bar">
-                <span class="strip-label">LOWER</span>
-                <div class="key-oct-arrows">
-                  <button id="btn-lower-oct-down" class="btn-mini oct-arrow" type="button" aria-label="Lower keyboard octave down">◀</button>
-                  <span id="lower-oct-val" class="strip-label oct-readout">O3</span>
-                  <button id="btn-lower-oct-up" class="btn-mini oct-arrow" type="button" aria-label="Lower keyboard octave up">▶</button>
-                </div>
-              </div>
-              <div id="keyboard-lower" class="piano-board dual-piano-board"></div>
-            </div>
+          <div id="dual-keys-wrap" class="keys-snap-shell">
+            <div id="keys-oct-rail" class="keys-oct-rail" aria-label="Octave jump and swipe rail"></div>
+            <div id="keys-oct-scroller" class="keys-oct-scroller scroll-locked" aria-label="Vertical snapping octave keyboards"></div>
           </div>
 
           <div id="live-pads-wrap" class="live-pads-wrap hidden"></div>
-          <p id="keys-hint" class="view-hint">Use <strong>◀ / ▶</strong> arrows to shift each keyboard row · Tap lower on a key for higher velocity · Turn on <strong>REC</strong> to overdub. Desktop: A–K keys.</p>
+          <p id="keys-hint" class="view-hint">Swipe or tap the <strong>O1–O6 rail</strong> on the left to snap between octaves (or unlock <strong>OCT LOCK</strong> to swipe keys directly).</p>
         </section>
 
         <!-- PLAYER / PERFORMANCE FX VIEW -->
@@ -585,19 +631,24 @@
               <div id="install-hint" class="install-hint hidden">
                 <button id="btn-install-pwa" class="btn-chip btn-accent" type="button">INSTALL APP</button>
               </div>
-              <p class="card-note" style="margin-top:6px;">StepBox <strong>v1.3.1</strong> · by <strong>innofadee</strong></p>
+              <p class="card-note" style="margin-top:6px;">StepBox <strong>v1.4.0</strong> · by <strong>innofadee</strong></p>
             </div>
           </div>
         </section>
       </div>
     </main>
 
-    <!-- Bottom Tab Navigation (6 tabs grouped by 4-stage workflow) -->
-    <nav class="tab-bar tab-bar-6 workflow-tabs" aria-label="Views">
-      <button class="tab-btn wf-s1 wf-end" data-view="synth" type="button">
+    <!-- Bottom Tab Navigation (7 tabs grouped by 4-stage workflow) -->
+    <nav class="tab-bar tab-bar-7 workflow-tabs" aria-label="Views">
+      <button class="tab-btn wf-s1" data-view="synth" type="button">
         <span class="wf-stage">1</span>
         <span class="tab-icon">∿</span>
         <span class="tab-label">SOUND</span>
+      </button>
+      <button class="tab-btn wf-s1 wf-end" data-view="sample" type="button">
+        <span class="wf-stage">&nbsp;</span>
+        <span class="tab-icon">◈</span>
+        <span class="tab-label">SMPL</span>
       </button>
       <button class="tab-btn active wf-s2" data-view="seq" type="button">
         <span class="wf-stage">2</span>

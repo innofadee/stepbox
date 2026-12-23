@@ -3554,3 +3554,175 @@ input[type="range"]::-moz-range-thumb {
 .fx-xy-pad-lg {
   height: 240px;
 }
+
+/* ============================================
+   7-TAB BAR, SAMPLE LAB TAB &
+   VERTICAL SNAPPING KEYS
+   ============================================ */
+.tab-bar-7 {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.tab-bar-7 .tab-label {
+  font-size: 0.52rem;
+  letter-spacing: 0.04em;
+}
+
+.sample-waveform-lg {
+  height: 88px;
+}
+
+.sample-adsr-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
+.sample-lib-card {
+  gap: 8px;
+  padding: 10px;
+}
+
+.sample-lib-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sample-lib-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+}
+
+.sample-lib-item.mapped {
+  border-color: var(--track-color);
+  background: color-mix(in srgb, var(--track-color) 14%, var(--panel-2));
+}
+
+.sample-lib-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.sample-lib-name {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sample-lib-meta {
+  font-family: var(--mono);
+  font-size: 0.58rem;
+  color: var(--muted);
+}
+
+.sample-lib-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sample-lib-actions .btn-chip {
+  padding: 4px 7px;
+  min-height: 28px;
+  font-size: 0.62rem;
+}
+
+/* Vertical Snapping O1–O6 Keyboards in KEYS */
+.keys-snap-shell {
+  display: flex;
+  gap: 6px;
+  height: clamp(232px, 46dvh, 340px);
+  min-height: 0;
+}
+
+.keys-oct-rail {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  width: 34px;
+  flex-shrink: 0;
+  padding: 3px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  touch-action: none;
+}
+
+.oct-rail-btn {
+  flex: 1;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  font-weight: 800;
+  padding: 0;
+  cursor: pointer;
+}
+
+.oct-rail-btn.active {
+  background: var(--track-color);
+  color: #0b0813;
+  border-color: var(--track-color);
+}
+
+.keys-oct-scroller {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 2px;
+}
+
+.keys-oct-scroller.scroll-locked {
+  overflow-y: hidden;
+}
+
+.oct-snap-row {
+  position: relative;
+  flex: 0 0 calc(50% - 3px);
+  min-height: 0;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+}
+
+.oct-snap-row .piano-board {
+  flex: 1;
+  min-width: 0 !important;
+  width: 100%;
+  height: 100%;
+}
+
+.oct-snap-row .piano-key.black {
+  width: 8.2%;
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .keys-snap-shell {
+    height: clamp(160px, 52dvh, 240px);
+  }
+}

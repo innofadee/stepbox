@@ -622,10 +622,11 @@ export class AudioEngine {
 
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
-    const semis = (note + (p.tune || 0)) - rootNote;
+    const semis = (note + (p.tune || 0) + ((p.sampleFine || 0) / 100)) - rootNote;
     src.playbackRate.setValueAtTime(Math.max(0.125, Math.min(8, Math.pow(2, semis / 12))), t);
 
-    const loopOn = Boolean(p.sampleLoop);
+    const mode = p.sampleMode || (p.sampleLoop ? 'loop' : 'oneshot');
+    const loopOn = mode === 'loop';
     if (loopOn) {
       src.loop = true;
       src.loopStart = offset;
@@ -640,20 +641,42 @@ export class AudioEngine {
     const env = this.ctx.createGain();
     const rate = src.playbackRate.value;
     const naturalSec = playLen / rate;
-    const baseDecay = gateSec
-      ? (loopOn ? Math.max(0.12, gateSec * 1.05) : Math.min(naturalSec, Math.max(0.08, gateSec * 1.25)))
-      : (loopOn ? 0.25 + (p.decay ?? 0.5) * 1.2 : Math.min(naturalSec, 0.15 + (p.decay ?? 0.8) * naturalSec));
     const gainBoost = Math.max(0, Math.min(3, typeof p.sampleGain === 'number' ? p.sampleGain : 1));
-    const total = this._applyAdsrOneShot(env, p, 0.92 * gainBoost, 0.005, Math.max(0.05, baseDecay), t);
+    const peak = 0.92 * gainBoost;
+
+    let playDur;
+    if (mode === 'loop') {
+      playDur = gateSec ? Math.max(0.12, gateSec * 1.05) : 0.3 + (p.decay ?? 0.6) * 1.5;
+    } else if (mode === 'gate' && gateSec) {
+      playDur = Math.min(naturalSec, Math.max(0.05, gateSec));
+    } else {
+      playDur = naturalSec;
+    }
+
+    const fadeInSec = Math.max(0.002, Math.min(playDur * 0.5, (p.sampleFadeIn || 0) * playDur));
+    const fadeOutSec = Math.max(0.006, Math.min(playDur * 0.5, (p.sampleFadeOut || 0) * playDur));
+    const atk = Math.max(fadeInSec, typeof p.attack === 'number' ? 0.002 + p.attack * 0.6 : 0.003);
+    const rel = Math.max(fadeOutSec, typeof p.release === 'number' ? 0.008 + p.release * 0.8 : 0.02);
+    const total = Math.max(0.03, mode === 'oneshot' ? Math.max(playDur, 0.04) : playDur + rel * 0.5);
+
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(peak, t + Math.min(atk, total * 0.48));
+    if (total > atk + rel) {
+      const sus = typeof p.sustain === 'number' ? Math.max(0.08, p.sustain) : 1.0;
+      env.gain.setValueAtTime(peak, t + Math.min(atk, total * 0.48));
+      env.gain.linearRampToValueAtTime(peak * sus, t + Math.max(atk, total - rel));
+    }
+    env.gain.exponentialRampToValueAtTime(0.0001, t + total);
 
     src.connect(filter);
     filter.connect(env);
     this._connectOutput(env, tid, p, vel, t, parentGain);
     if (loopOn) {
       src.start(t, offset);
-      src.stop(t + total + 0.05);
+      src.stop(t + total + 0.04);
     } else {
       src.start(t, offset, playLen);
+      src.stop(t + total + 0.05);
     }
     return true;
   }
@@ -669,7 +692,7 @@ export class AudioEngine {
     const parentGain = track.level ?? 0.9;
     this.noteEvent(track.id, lane.short);
 
-    const sampleKey = `drum-${track.id}-${laneIdx}`;
+    const sampleKey = lane.sampleId || `drum-${track.id}-${laneIdx}`;
     if (this.sampleBuffers.has(sampleKey)) {
       this._playSample(sampleKey, track.id, lane, lane.note, lane.note, velocity, t, null, parentGain);
       return;
@@ -704,7 +727,7 @@ export class AudioEngine {
       case 'lead': this._playLead(effTrack, freq, velocity, t, gateSec); break;
       case 'pluck': this._playPluck(effTrack, freq, velocity, t, gateSec); break;
       case 'lofi': this._playLofi(effTrack, freq, velocity, t, gateSec); break;
-      case 'sampler': this._playSample(`track-${effTrack.id}`, effTrack.id, effTrack, effTrack.sampleRoot ?? 60, note, velocity, t, gateSec, 1.0); break;
+      case 'sampler': this._playSample(effTrack.sampleId || `track-${effTrack.id}`, effTrack.id, effTrack, effTrack.sampleRoot ?? 60, note, velocity, t, gateSec, 1.0); break;
       default: this._playFM(effTrack, freq, velocity, t, gateSec);
     }
   }
@@ -748,7 +771,7 @@ export class AudioEngine {
     };
 
     if (track.engine === 'sampler') {
-      const buf = this.sampleBuffers.get(`track-${track.id}`);
+      const buf = this.sampleBuffers.get(track.sampleId || `track-${track.id}`);
       if (!buf) return;
       const dur = buf.duration || 0.1;
       const sNorm = Math.max(0, Math.min(0.95, typeof track.sampleStart === 'number' ? track.sampleStart : 0));
@@ -758,8 +781,10 @@ export class AudioEngine {
       const src = this.ctx.createBufferSource();
       src.buffer = buf;
       const rootNote = track.sampleRoot ?? 60;
-      src.playbackRate.setValueAtTime(Math.max(0.125, Math.min(8, Math.pow(2, ((note + (track.tune || 0)) - rootNote) / 12))), t);
-      if (track.sampleLoop) {
+      const semis = (note + (track.tune || 0) + ((track.sampleFine || 0) / 100)) - rootNote;
+      src.playbackRate.setValueAtTime(Math.max(0.125, Math.min(8, Math.pow(2, semis / 12))), t);
+      const mode = track.sampleMode || (track.sampleLoop ? 'loop' : 'gate');
+      if (mode === 'loop') {
         src.loop = true;
         src.loopStart = offset;
         src.loopEnd = Math.min(dur, offset + playLen);
