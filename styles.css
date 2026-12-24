@@ -334,7 +334,7 @@ html, body {
 
 .track-list {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 5px;
 }
 
@@ -429,6 +429,7 @@ html, body {
   display: none;
   flex-direction: column;
   gap: 12px;
+  width: 100%;
   max-width: 1120px;
   margin: 0 auto;
 }
@@ -1322,6 +1323,17 @@ input[type="range"]::-moz-range-thumb {
   cursor: pointer;
   touch-action: pan-y;
   text-align: left;
+  transition: border-color 0.14s, background 0.14s, box-shadow 0.14s, transform 0.1s;
+}
+
+.perf-fx-pad.has-xy {
+  border-color: color-mix(in srgb, var(--fc, var(--accent)) 45%, var(--border));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--fc, var(--accent)) 14%, var(--panel-2)), color-mix(in srgb, var(--fc, var(--accent)) 5%, var(--panel)));
+}
+
+.perf-fx-pad.is-trigger {
+  border-color: color-mix(in srgb, var(--border) 90%, transparent);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
 }
 
 .perf-fx-pad.active {
@@ -1329,6 +1341,33 @@ input[type="range"]::-moz-range-thumb {
   background: color-mix(in srgb, var(--fc, var(--accent)) 28%, var(--panel-2));
   box-shadow: 0 0 16px color-mix(in srgb, var(--fc, var(--accent)) 35%, transparent);
   transform: scale(0.98);
+}
+
+.perf-fx-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+}
+
+.perf-fx-tag {
+  font-family: var(--mono);
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
+  flex-shrink: 0;
+}
+
+.perf-fx-pad.has-xy .perf-fx-tag {
+  color: var(--fc, var(--accent));
+  border-color: color-mix(in srgb, var(--fc, var(--accent)) 55%, transparent);
+  background: color-mix(in srgb, var(--fc, var(--accent)) 16%, var(--panel));
 }
 
 .perf-fx-name {
@@ -1589,7 +1628,7 @@ input[type="range"]::-moz-range-thumb {
     padding: 16px 20px;
   }
   .mix-grid {
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
   }
 }
 
@@ -1853,11 +1892,17 @@ input[type="range"]::-moz-range-thumb {
   .skiff-deck {
     flex-direction: row;
     align-items: center;
-    gap: 12px;
+    justify-content: center;
+    gap: 16px;
   }
   .skiff-deck .oled-bezel {
     flex: 1.05;
     max-width: 440px;
+  }
+  .skiff-knobs-wrap {
+    flex: 1;
+    max-width: 780px;
+    margin: 0;
   }
   .skiff-knobs {
     flex: 1;
@@ -3939,11 +3984,7 @@ input[type="range"]::-moz-range-thumb {
   justify-content: center;
 }
 
-/* 7-Track Rail (T1 Drums + T2-T6 Synths + T7 Vocal) */
-.track-list {
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-}
-
+/* 7-Track Rail mobile compact tweaks */
 @media (max-width: 719px) {
   .track-list {
     grid-template-columns: repeat(7, minmax(0, 1fr));

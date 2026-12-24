@@ -2583,16 +2583,18 @@ function renderLivePads() {
 // --- PLAYER / PERFORMANCE FX VIEW ---
 
 const PERF_FX_DEFS = [
-  { key: 'lpf', name: 'LPF SWEEP', desc: 'Resonant low-pass dive', color: '#f59e0b' },
-  { key: 'hpf', name: 'HPF CUT', desc: 'Resonant high-pass riser', color: '#38bdf8' },
-  { key: 'gate', name: 'GATE', desc: '16th trance chopper', color: '#2dd4bf' },
-  { key: 'stutter', name: 'BEAT RPT', desc: 'Live 1/16 audio loop freeze', color: '#fb7185' },
-  { key: 'tapestop', name: 'TAPE STOP', desc: 'Real pitch & speed brake', color: '#a78bfa' },
-  { key: 'reverse', name: 'REVERSE', desc: 'Live backward audio grain', color: '#60a5fa' },
-  { key: 'crush', name: 'BITCRUSH', desc: 'Lo-fi sample-rate grit', color: '#f97316' },
-  { key: 'vinyl', name: 'VINYL', desc: 'Crackle & tape warmth', color: '#fbbf24' },
-  { key: 'revThrow', name: 'REV THROW', desc: 'Instant hall wash', color: '#4ade80' },
-  { key: 'dlyThrow', name: 'DLY THROW', desc: 'Dub echo feedback burst', color: '#f472b6' }
+  // XY-modulated Performance FX
+  { key: 'lpf', name: 'LPF SWEEP', desc: 'Resonant low-pass dive', color: '#f59e0b', xy: true },
+  { key: 'hpf', name: 'HPF CUT', desc: 'Resonant high-pass riser', color: '#38bdf8', xy: true },
+  { key: 'revThrow', name: 'REV THROW', desc: 'Instant hall wash', color: '#4ade80', xy: true },
+  { key: 'dlyThrow', name: 'DLY THROW', desc: 'Dub echo feedback burst', color: '#f472b6', xy: true },
+  { key: 'vinyl', name: 'VINYL', desc: 'Crackle & tape warmth', color: '#fbbf24', xy: true },
+  // Pure Punch-In / Trigger FX (no XY pad)
+  { key: 'gate', name: 'GATE', desc: '16th trance chopper', color: '#2dd4bf', xy: false },
+  { key: 'stutter', name: 'BEAT RPT', desc: 'Live 1/16 audio loop freeze', color: '#fb7185', xy: false },
+  { key: 'tapestop', name: 'TAPE STOP', desc: 'Real pitch & speed brake', color: '#a78bfa', xy: false },
+  { key: 'reverse', name: 'REVERSE', desc: 'Live backward audio grain', color: '#60a5fa', xy: false },
+  { key: 'crush', name: 'BITCRUSH', desc: 'Lo-fi sample-rate grit', color: '#f97316', xy: false }
 ];
 
 function openFxXyModal(def) {
@@ -2783,9 +2785,9 @@ function renderFxView() {
   PERF_FX_DEFS.forEach((def) => {
     const pad = document.createElement('button');
     pad.type = 'button';
-    pad.className = `perf-fx-pad ${audio.perfFx[def.key] ? 'active' : ''}`;
+    pad.className = `perf-fx-pad ${def.xy ? 'has-xy' : 'is-trigger'} ${audio.perfFx[def.key] ? 'active' : ''}`;
     pad.style.setProperty('--fc', def.color);
-    pad.innerHTML = `<span class="perf-fx-name">${def.name}</span><span class="perf-fx-desc">${def.desc}</span>`;
+    pad.innerHTML = `<div class="perf-fx-head"><span class="perf-fx-name">${def.name}</span><span class="perf-fx-tag">${def.xy ? 'XY' : 'TRIG'}</span></div><span class="perf-fx-desc">${def.desc}</span>`;
 
     if (fxLatch) {
       pad.addEventListener('click', () => {
@@ -2825,16 +2827,19 @@ function renderFxView() {
         pad.setPointerCapture?.(e.pointerId);
         audio.setPerfFx(def.key, true);
         pad.classList.add('active');
-        holdTimer = window.setTimeout(() => {
-          holdTimer = null;
-          if (!fxXyPopEnabled) return;
-          openedModal = true;
-          dragging = false;
-          haptic(18);
-          openFxXyModal(def);
-        }, 380);
+        if (def.xy) {
+          holdTimer = window.setTimeout(() => {
+            holdTimer = null;
+            if (!fxXyPopEnabled) return;
+            openedModal = true;
+            dragging = false;
+            haptic(18);
+            openFxXyModal(def);
+          }, 380);
+        }
       };
       const move = (e) => {
+        if (!def.xy) return;
         if (openedModal) {
           // Track the SAME finger seamlessly on the pop-up XY visual overlay
           const padEl = $('fx-xy-modal-pad');
