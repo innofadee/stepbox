@@ -189,12 +189,52 @@ export async function renderProjectToWavBlob(state, sampleBuffers) {
   const noiseBuf = createNoise(ctx, 1.0);
   const hasSolo = state.tracks.some((t) => t.solo);
 
+  const vt = state.tracks.find((t) => t.isVocal);
+  const vocalAudible = vt && (hasSolo ? vt.solo : !vt.mute);
+  const activeVocalEnds = new Map();
+
   let cursorTime = 0.04;
   ptnIndices.forEach((ptnIdx) => {
     const pattern = state.patterns[ptnIdx];
     if (!pattern) return;
     const len = pattern.length || 16;
     for (let sIdx = 0; sIdx < len; sIdx++) {
+      if (sIdx === 0 && vocalAudible && Array.isArray(state.vocalTakes) && state.vocalTakes.length > 0) {
+        state.vocalTakes.forEach((tk) => {
+          if (tk.mute) return;
+          const scope = tk.patternIdx ?? 'all';
+          if (scope !== 'all' && Number(scope) !== ptnIdx) return;
+          const syncMode = tk.syncMode || 'cross';
+          const prevEnd = activeVocalEnds.get(tk.id) || 0;
+          if (syncMode === 'cross' && cursorTime < prevEnd - 0.02) return;
+          const b = sampleBuffers?.get(tk.id);
+          if (!b) return;
+          const offsetSec = Math.max(0, Math.min(Math.max(0, b.duration - 0.02), (typeof tk.offsetMs === 'number' ? tk.offsetMs : 40) / 1000));
+          const s = ctx.createBufferSource();
+          s.buffer = b;
+          const hpf = ctx.createBiquadFilter();
+          hpf.type = 'highpass';
+          hpf.frequency.setValueAtTime(85, cursorTime);
+          const lpf = ctx.createBiquadFilter();
+          lpf.type = 'lowpass';
+          lpf.frequency.setValueAtTime(420 + (vt.filter ?? 0.92) * 16500, cursorTime);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(Math.max(0, Math.min(2, (tk.volume ?? 1) * (vt.level ?? 0.9))), cursorTime);
+          s.connect(hpf);
+          hpf.connect(lpf);
+          lpf.connect(g);
+          if (typeof ctx.createStereoPanner === 'function') {
+            const pan = ctx.createStereoPanner();
+            pan.pan.setValueAtTime(vt.pan || 0, cursorTime);
+            g.connect(pan);
+            pan.connect(master);
+          } else {
+            g.connect(master);
+          }
+          s.start(cursorTime, offsetSec);
+          activeVocalEnds.set(tk.id, cursorTime + Math.max(0, b.duration - offsetSec));
+        });
+      }
       state.tracks.forEach((track, tIdx) => {
         const audible = hasSolo ? track.solo : !track.mute;
         if (!audible) return;
@@ -239,36 +279,6 @@ export async function renderProjectToWavBlob(state, sampleBuffers) {
   });
 
   const rendered = await ctx.startRendering();
-  // Mix in any unmuted cross-bar vocal takes (T7 VOCAL) if present
-  const vt = state.tracks.find((t) => t.isVocal);
-  const vocalAudible = vt && (hasSolo ? vt.solo : !vt.mute);
-  if (vocalAudible && Array.isArray(state.vocalTakes) && state.vocalTakes.length > 0) {
-    let maxDur = rendered.duration;
-    state.vocalTakes.forEach((tk) => {
-      if (tk.mute) return;
-      const b = sampleBuffers?.get(tk.id);
-      if (b && b.duration > maxDur) maxDur = b.duration;
-    });
-    const mixCtx = new OfflineAudioContext(2, Math.ceil(maxDur * sampleRate), sampleRate);
-    const baseSrc = mixCtx.createBufferSource();
-    baseSrc.buffer = rendered;
-    baseSrc.connect(mixCtx.destination);
-    baseSrc.start(0);
-    state.vocalTakes.forEach((tk) => {
-      if (tk.mute) return;
-      const b = sampleBuffers?.get(tk.id);
-      if (!b) return;
-      const s = mixCtx.createBufferSource();
-      s.buffer = b;
-      const g = mixCtx.createGain();
-      g.gain.value = Math.max(0, Math.min(2, (tk.volume ?? 1) * (vt.level ?? 0.9)));
-      s.connect(g);
-      g.connect(mixCtx.destination);
-      s.start(0.04);
-    });
-    const finalBuf = await mixCtx.startRendering();
-    return new Blob([encodeAudioBufferToWav(finalBuf)], { type: 'audio/wav' });
-  }
   const wavAb = encodeAudioBufferToWav(rendered);
   return new Blob([wavAb], { type: 'audio/wav' });
 }

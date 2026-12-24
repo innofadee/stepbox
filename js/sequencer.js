@@ -27,12 +27,13 @@ export function buildArpNotes(baseNotes, arp, scale) {
 }
 
 export class Sequencer {
-  constructor(audio, midi, getState, onStepUI, onBoundary = null) {
+  constructor(audio, midi, getState, onStepUI, onBoundary = null, onStepAudio = null) {
     this.audio = audio;
     this.midi = midi;
     this.getState = getState;
     this.onStepUI = onStepUI;
     this.onBoundary = onBoundary;
+    this.onStepAudio = onStepAudio;
 
     this.isPlaying = false;
     this.currentStep = 0;
@@ -125,6 +126,9 @@ export class Sequencer {
   }
 
   _scheduleStep(stepIdx, time, state, pattern) {
+    if (typeof this.onStepAudio === 'function') {
+      this.onStepAudio(stepIdx, time, state, pattern);
+    }
     if (state.metronome && stepIdx % 4 === 0 && typeof this.audio.playClick === 'function') {
       this.audio.playClick(stepIdx % 16 === 0, time);
     }

@@ -873,7 +873,7 @@ export class AudioEngine {
     [...this.sustainedVoices.keys()].forEach((id) => this.noteOff(id, releaseSec));
   }
 
-  playVocalTake(id, buffer, volume = 1.0, track = null) {
+  playVocalTake(id, buffer, volume = 1.0, track = null, opts = {}) {
     if (!buffer) return;
     if (!this.ctx) this.init();
     if (!this.ctx) return;
@@ -881,37 +881,99 @@ export class AudioEngine {
     if (!this.activeVocalSources) this.activeVocalSources = new Map();
     this.stopVocalTake(id);
 
+    const when = typeof opts.when === 'number' ? Math.max(this.ctx.currentTime, opts.when) : this.ctx.currentTime;
+    const offsetSec = Math.max(0, Math.min(Math.max(0, buffer.duration - 0.02), opts.offsetSec || 0));
+
     const src = this.ctx.createBufferSource();
     src.buffer = buffer;
+    if (opts.loop) {
+      src.loop = true;
+      src.loopStart = offsetSec;
+      src.loopEnd = buffer.duration;
+    }
+
+    // Vocal conditioning: 85Hz high-pass + gentle compressor + track low-pass filter
+    const hpf = this.ctx.createBiquadFilter();
+    hpf.type = 'highpass';
+    hpf.frequency.setValueAtTime(85, when);
+    hpf.Q.setValueAtTime(0.7, when);
+
+    const comp = this.ctx.createDynamicsCompressor();
+    comp.threshold.setValueAtTime(-18, when);
+    comp.knee.setValueAtTime(12, when);
+    comp.ratio.setValueAtTime(3.2, when);
+    comp.attack.setValueAtTime(0.008, when);
+    comp.release.setValueAtTime(0.14, when);
+
+    const lpf = this.ctx.createBiquadFilter();
+    lpf.type = 'lowpass';
+    const filterNorm = track && typeof track.filter === 'number' ? track.filter : 0.92;
+    lpf.frequency.setValueAtTime(420 + filterNorm * 16500, when);
+
     const g = this.ctx.createGain();
     const trkLvl = track ? (track.level ?? 0.9) : 1.0;
-    g.gain.value = Math.max(0, Math.min(2.0, volume * trkLvl));
-    src.connect(g);
-    g.connect(this.busIn || this.masterGain || this.ctx.destination);
-    if (track && (track.reverb || 0) > 0.01 && this.reverbSend) {
+    const gainVal = Math.max(0, Math.min(2.0, volume * trkLvl));
+    g.gain.setValueAtTime(gainVal, when);
+
+    src.connect(hpf);
+    hpf.connect(comp);
+    comp.connect(lpf);
+    lpf.connect(g);
+
+    let tail = g;
+    if (typeof this.ctx.createStereoPanner === 'function') {
+      const pan = this.ctx.createStereoPanner();
+      pan.pan.setValueAtTime(track ? (track.pan || 0) : 0, when);
+      g.connect(pan);
+      tail = pan;
+    }
+
+    tail.connect(this.busIn || this.masterGain || this.ctx.destination);
+
+    const revAmt = (track ? (track.reverb || 0) : 0) + (this.perfFx?.revThrow ? 0.5 : 0);
+    if (revAmt > 0.005 && this.reverbNode) {
       const rg = this.ctx.createGain();
-      rg.gain.value = track.reverb;
-      g.connect(rg);
-      rg.connect(this.reverbSend);
+      rg.gain.setValueAtTime(Math.min(1, revAmt), when);
+      tail.connect(rg);
+      rg.connect(this.reverbNode);
     }
-    if (track && (track.delay || 0) > 0.01 && this.delaySend) {
+
+    const dlyAmt = (track ? (track.delay || 0) : 0) + (this.perfFx?.dlyThrow ? 0.55 : 0);
+    if (dlyAmt > 0.005 && this.delayNode) {
       const dg = this.ctx.createGain();
-      dg.gain.value = track.delay;
-      g.connect(dg);
-      dg.connect(this.delaySend);
+      dg.gain.setValueAtTime(Math.min(1, dlyAmt), when);
+      tail.connect(dg);
+      dg.connect(this.delayNode);
     }
+
+    const trackId = track ? track.id : 6;
+    this.trackLevels[trackId] = Math.min(1, Math.max(this.trackLevels[trackId] || 0, gainVal * 0.85));
+
     src.onended = () => {
-      if (this.activeVocalSources?.get(id) === src) this.activeVocalSources.delete(id);
+      const entry = this.activeVocalSources?.get(id);
+      if (entry && entry.src === src) this.activeVocalSources.delete(id);
     };
-    src.start();
-    this.activeVocalSources.set(id, src);
-    this.noteEvent(track ? track.id : 6, 'VOC TAKE');
+    src.start(when, offsetSec);
+    this.activeVocalSources.set(id, { src, gainNode: g });
+    this.noteEvent(trackId, 'VOC TAKE');
+  }
+
+  setVocalTakeVolume(id, volume = 1.0, track = null) {
+    const entry = this.activeVocalSources?.get(id);
+    if (!entry || !entry.gainNode || !this.ctx) return;
+    const trkLvl = track ? (track.level ?? 0.9) : 1.0;
+    const gainVal = Math.max(0, Math.min(2.0, volume * trkLvl));
+    entry.gainNode.gain.setTargetAtTime(gainVal, this.ctx.currentTime, 0.015);
+  }
+
+  isVocalTakePlaying(id) {
+    return Boolean(this.activeVocalSources?.has(id));
   }
 
   stopVocalTake(id) {
-    const src = this.activeVocalSources?.get(id);
-    if (!src) return;
-    try { src.stop(); } catch (_) {}
+    const entry = this.activeVocalSources?.get(id);
+    if (!entry) return;
+    try { entry.src.stop(); } catch (_) {}
     this.activeVocalSources.delete(id);
   }
 

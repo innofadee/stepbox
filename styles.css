@@ -4067,6 +4067,15 @@ input[type="range"]::-moz-range-thumb {
   flex: 1;
 }
 
+.vocal-take-sync-row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vocal-take-sync-row .compact-select {
+  min-width: 74px;
+}
+
 /* Prevent native mobile scroll/popup conflict on custom hold-slide select pickers */
 select.compact-select {
   touch-action: none;

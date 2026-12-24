@@ -70,6 +70,7 @@ let keysChordId = 'single';
 let seqChordMode = 'single';
 let keysSplitChord = false;
 let drumViewMode = window.innerWidth < 720 ? 'pads' : 'matrix';
+let vocalViewMode = 'rec'; // 'rec' (timeline recorder) | 'seq' (sampler step sequencer)
 const liveArpHeld = new Set();
 let liveArpTimer = null;
 let liveArpStep = 0;
@@ -100,6 +101,9 @@ let keysOctLock = true;
 let vocalRecorder = null;
 let vocalStream = null;
 let vocalChunks = [];
+let vocalArmPending = false;
+let vocalCountInTimer = null;
+let vocalCountInBeat = 0;
 const sampleUndoMap = new Map();
 
 const $ = (id) => document.getElementById(id);
@@ -637,7 +641,6 @@ const sequencer = new Sequencer(
   () => state,
   (stepIdx) => {
     updatePlayingStepHighlight(stepIdx);
-    if (stepIdx === 0) triggerVocalTakesIfAudible();
   },
   () => {
     let changed = false;
@@ -670,6 +673,22 @@ const sequencer = new Sequencer(
         renderSeqView();
         renderMixer();
       }, 0);
+    }
+  },
+  (stepIdx, time) => {
+    if (stepIdx === 0) {
+      if (vocalArmPending && vocalRecorder && vocalRecorder.state === 'inactive') {
+        vocalArmPending = false;
+        const delayMs = Math.max(0, (time - audio.currentTime) * 1000);
+        window.setTimeout(() => {
+          if (vocalRecorder && vocalRecorder.state === 'inactive' && sequencer.isPlaying) {
+            vocalRecorder.start();
+            renderVocalRecorder();
+            showToast('Recording vocal take (bar-aligned)…');
+          }
+        }, delayMs);
+      }
+      triggerVocalTakesIfAudible(time, state.currentPattern);
     }
   }
 );
@@ -936,7 +955,21 @@ function getVocalTrack() {
   return state.tracks.find((t) => t.isVocal) || null;
 }
 
-function triggerVocalTakesIfAudible() {
+function cancelVocalArm() {
+  vocalArmPending = false;
+  if (vocalCountInTimer !== null) {
+    window.clearInterval(vocalCountInTimer);
+    vocalCountInTimer = null;
+  }
+  vocalCountInBeat = 0;
+  if (vocalRecorder && vocalRecorder.state === 'inactive' && vocalStream) {
+    vocalStream.getTracks().forEach((t) => t.stop());
+    vocalStream = null;
+    vocalRecorder = null;
+  }
+}
+
+function triggerVocalTakesIfAudible(whenTime = audio.currentTime, patternIdx = state.currentPattern) {
   const vt = getVocalTrack();
   if (!vt || !Array.isArray(state.vocalTakes) || !state.vocalTakes.length) return;
   const hasSolo = state.tracks.some((t) => t.solo);
@@ -947,8 +980,14 @@ function triggerVocalTakesIfAudible() {
   }
   state.vocalTakes.forEach((tk) => {
     if (tk.mute) return;
+    const scope = tk.patternIdx ?? 'all';
+    if (scope !== 'all' && Number(scope) !== patternIdx) return;
+    const syncMode = tk.syncMode || 'cross';
+    if (syncMode === 'cross' && audio.isVocalTakePlaying(tk.id)) return;
     const buf = audio.getSampleBuffer(tk.id);
-    if (buf) audio.playVocalTake(tk.id, buf, tk.volume ?? 1, vt);
+    if (!buf) return;
+    const offsetSec = Math.max(0, (typeof tk.offsetMs === 'number' ? tk.offsetMs : 40) / 1000);
+    audio.playVocalTake(tk.id, buf, tk.volume ?? 1, vt, { when: whenTime, offsetSec });
   });
 }
 
@@ -958,37 +997,54 @@ function renderVocalRecorder() {
   const recBtn = $('btn-vocal-rec');
   if (!listEl) return;
   const isRec = Boolean(vocalRecorder && vocalRecorder.state === 'recording');
+  const isCounting = vocalCountInBeat > 0;
+  const isArmed = vocalArmPending || isCounting;
   if (recBtn) {
-    recBtn.classList.toggle('recording', isRec);
-    recBtn.textContent = isRec ? '■ STOP' : '● REC TAKE';
+    recBtn.classList.toggle('recording', isRec || isArmed);
+    recBtn.textContent = isRec ? '■ STOP' : (isArmed ? '■ CANCEL' : '● REC TAKE');
   }
   if (statusEl) {
     const count = Array.isArray(state.vocalTakes) ? state.vocalTakes.length : 0;
-    statusEl.textContent = isRec
-      ? 'Recording across bars… tap ■ STOP when done'
-      : count
-        ? `${count} take${count === 1 ? '' : 's'} synced to loop start (press PLAY)`
-        : 'Ready — record across bars over the beat';
+    if (isCounting) {
+      statusEl.textContent = `Count-in ${vocalCountInBeat}/4 — get ready…`;
+    } else if (vocalArmPending) {
+      statusEl.textContent = 'Armed — waiting for next Bar 1…';
+    } else if (isRec) {
+      statusEl.textContent = 'Recording bar-synced take… tap ■ STOP when done';
+    } else {
+      statusEl.textContent = count
+        ? `${count} take${count === 1 ? '' : 's'} synced to Bar 1 (adjust NUDGE or send → SMPL)`
+        : 'Ready — 1-bar count-in (stopped) or bar-aligned arm (playing)';
+    }
   }
 
   listEl.innerHTML = '';
   const takes = Array.isArray(state.vocalTakes) ? state.vocalTakes : [];
   if (!takes.length) {
-    listEl.innerHTML = '<p class="hint-text">Tap <strong>● REC TAKE</strong> to sing or record vocals continuously over your beat. Multiple takes layer automatically.</p>';
+    listEl.innerHTML = '<p class="hint-text">Tap <strong>● REC TAKE</strong> to record vocals synced to Bar 1. You can layer takes, nudge timing offset, or send any take <strong>→ SMPL</strong> to chop on the step grid.</p>';
     return;
   }
   const vt = getVocalTrack();
+  const ptnCount = Math.max(1, Array.isArray(state.patterns) ? state.patterns.length : 8);
   takes.forEach((tk) => {
     const card = document.createElement('div');
     card.className = `vocal-take-card ${tk.mute ? 'muted' : ''}`;
     const buf = audio.getSampleBuffer(tk.id);
     const durTxt = tk.duration ? `${tk.duration.toFixed(2)}s` : (buf ? `${buf.duration.toFixed(2)}s` : '—');
     const volPct = Math.round((tk.volume ?? 1) * 100);
+    const offsetMs = Math.round(typeof tk.offsetMs === 'number' ? tk.offsetMs : 40);
+    const scopeVal = tk.patternIdx ?? 'all';
+    const syncMode = tk.syncMode || 'cross';
+    let ptnOpts = `<option value="all" ${scopeVal === 'all' ? 'selected' : ''}>ALL PTN</option>`;
+    for (let i = 0; i < ptnCount; i++) {
+      ptnOpts += `<option value="${i}" ${String(scopeVal) === String(i) ? 'selected' : ''}>P${i + 1}</option>`;
+    }
     card.innerHTML = `
       <div class="vocal-take-head">
         <span class="sample-lib-name">${tk.name} <span class="sample-lib-meta">(${durTxt})</span></span>
         <div class="sample-lib-actions">
           <button type="button" class="btn-chip" data-vact="play" aria-label="Preview">▶</button>
+          <button type="button" class="btn-chip" data-vact="to-sampler" title="Load take into T7 Sampler for step chopping">→ SMPL</button>
           <button type="button" class="btn-chip" data-vact="denoise" title="Auto de-noise take">DE-N</button>
           <button type="button" class="btn-chip" data-vact="norm" title="Normalize take">NORM</button>
           <button type="button" class="track-ms-btn ${tk.mute ? 'muted' : ''}" data-vact="mute">M</button>
@@ -1001,6 +1057,13 @@ function renderVocalRecorder() {
         <input type="range" min="0" max="150" value="${volPct}" data-vact="vol" />
         <span class="strip-label" data-vact="vol-lbl">${volPct}%</span>
       </div>
+      <div class="vocal-take-controls vocal-take-sync-row">
+        <select class="compact-select" data-vact="scope" aria-label="Pattern scope">${ptnOpts}</select>
+        <button type="button" class="btn-chip ${syncMode === 'loop' ? 'active' : ''}" data-vact="sync" title="CROSS: play full take without cutting at bar boundary; LOOP: retrigger at every Bar 1">${syncMode === 'loop' ? 'LOOP' : 'CROSS'}</button>
+        <span class="strip-label">NUDGE</span>
+        <input type="range" min="0" max="250" step="5" value="${offsetMs}" data-vact="offset" />
+        <span class="strip-label" data-vact="offset-lbl">${offsetMs}ms</span>
+      </div>
     `;
     const wave = card.querySelector('canvas');
     drawWaveformPreview(wave, buf, 0, 1, vt?.color || '#ff4f9a', (tk.volume ?? 1));
@@ -1008,7 +1071,20 @@ function renderVocalRecorder() {
     card.querySelector('[data-vact="play"]').addEventListener('click', () => {
       audio.unlock();
       if (!buf) { showToast('Take not decoded yet'); return; }
-      audio.playVocalTake(tk.id, buf, tk.volume ?? 1, vt);
+      audio.playVocalTake(tk.id, buf, tk.volume ?? 1, vt, { offsetSec: offsetMs / 1000 });
+    });
+    card.querySelector('[data-vact="to-sampler"]').addEventListener('click', () => {
+      if (!vt || !buf) { showToast('Take not decoded yet'); return; }
+      vt.sampleId = tk.id;
+      vt.sampleName = tk.name;
+      vt.sampleStart = 0;
+      vt.sampleEnd = 1;
+      vt.sampleMode = 'gate';
+      vocalViewMode = 'seq';
+      scheduleSave();
+      renderSeqView();
+      renderTrackList();
+      showToast(`Loaded "${tk.name}" into T7 Sampler — ready for Step Seq & Chop`);
     });
     const runTakeDsp = async (fn, label) => {
       audio.unlock();
@@ -1021,7 +1097,7 @@ function renderVocalRecorder() {
       tk.duration = nextBuf.duration;
       scheduleSave();
       renderVocalRecorder();
-      audio.playVocalTake(tk.id, nextBuf, tk.volume ?? 1, vt);
+      audio.playVocalTake(tk.id, nextBuf, tk.volume ?? 1, vt, { offsetSec: (tk.offsetMs ?? 40) / 1000 });
       showToast(`${label}: ${tk.name}`);
     };
     card.querySelector('[data-vact="denoise"]').addEventListener('click', () => runTakeDsp(denoiseAudioBuffer, 'De-noised'));
@@ -1035,7 +1111,23 @@ function renderVocalRecorder() {
     card.querySelector('[data-vact="vol"]').addEventListener('input', (e) => {
       tk.volume = Number(e.target.value) / 100;
       card.querySelector('[data-vact="vol-lbl"]').textContent = `${Math.round(tk.volume * 100)}%`;
+      audio.setVocalTakeVolume(tk.id, tk.volume, vt);
       drawWaveformPreview(wave, buf, 0, 1, vt?.color || '#ff4f9a', tk.volume);
+      scheduleSave();
+    });
+    card.querySelector('[data-vact="scope"]').addEventListener('change', (e) => {
+      const val = e.target.value;
+      tk.patternIdx = val === 'all' ? 'all' : Number(val);
+      scheduleSave();
+    });
+    card.querySelector('[data-vact="sync"]').addEventListener('click', () => {
+      tk.syncMode = (tk.syncMode || 'cross') === 'cross' ? 'loop' : 'cross';
+      scheduleSave();
+      renderVocalRecorder();
+    });
+    card.querySelector('[data-vact="offset"]').addEventListener('input', (e) => {
+      tk.offsetMs = Number(e.target.value);
+      card.querySelector('[data-vact="offset-lbl"]').textContent = `${tk.offsetMs}ms`;
       scheduleSave();
     });
     card.querySelector('[data-vact="del"]').addEventListener('click', async () => {
@@ -1063,19 +1155,26 @@ function renderSeqView() {
   const track = getSelectedTrack();
   syncTrackAccent();
   const isVocal = Boolean(track.isVocal);
+  const showVocalRec = isVocal && vocalViewMode === 'rec';
   const vocalPanel = $('vocal-recorder-panel');
   const dockedArea = document.querySelector('#view-seq .seq-docked-area');
   const ribbon = $('seq-ribbon');
-  if (vocalPanel) vocalPanel.classList.toggle('hidden', !isVocal);
-  if (dockedArea) dockedArea.classList.toggle('hidden', isVocal);
-  if (ribbon) ribbon.classList.toggle('hidden', isVocal);
+  if (vocalPanel) vocalPanel.classList.toggle('hidden', !showVocalRec);
+  if (dockedArea) dockedArea.classList.toggle('hidden', showVocalRec);
+  if (ribbon) ribbon.classList.toggle('hidden', showVocalRec);
+
+  const vocalModeBtn = $('btn-vocal-view-toggle');
+  if (vocalModeBtn) {
+    vocalModeBtn.classList.toggle('hidden', !isVocal);
+    vocalModeBtn.textContent = vocalViewMode === 'rec' ? 'STEP SEQ' : 'VOCAL REC';
+  }
 
   const modeBtn = $('btn-drum-view-toggle');
   if (modeBtn) {
     modeBtn.classList.toggle('hidden', !track.isDrum);
     modeBtn.textContent = drumViewMode === 'pads' ? 'MATRIX' : 'PADS';
   }
-  if (isVocal) {
+  if (showVocalRec) {
     if ($('seq-mode-title')) $('seq-mode-title').textContent = 'VOCAL REC';
     renderVocalRecorder();
     return;
@@ -3422,6 +3521,12 @@ function bindEvents() {
   // Cross-bar Vocal Take Recorder (T7 VOCAL inside SEQ)
   if ($('btn-vocal-rec')) {
     $('btn-vocal-rec').addEventListener('click', async () => {
+      if (vocalArmPending || vocalCountInBeat > 0) {
+        cancelVocalArm();
+        renderVocalRecorder();
+        showToast('Vocal recording cancelled');
+        return;
+      }
       if (vocalRecorder && vocalRecorder.state === 'recording') {
         vocalRecorder.stop();
         return;
@@ -3452,6 +3557,10 @@ function bindEvents() {
             vocalStream = null;
           }
           vocalRecorder = null;
+          if (!blob.size) {
+            renderVocalRecorder();
+            return;
+          }
           try {
             const ab = await blob.arrayBuffer();
             const buf = await audio.decodeAudio(ab);
@@ -3460,7 +3569,16 @@ function bindEvents() {
             const name = `Take ${state.vocalTakes.length + 1}`;
             audio.setSampleBuffer(id, buf, { name, duration: buf.duration });
             await saveSampleRecord(id, name, ab, mime);
-            state.vocalTakes.push({ id, name, duration: buf.duration, volume: 1.0, mute: false });
+            state.vocalTakes.push({
+              id,
+              name,
+              duration: buf.duration,
+              volume: 1.0,
+              mute: false,
+              offsetMs: 40,
+              patternIdx: 'all',
+              syncMode: 'cross'
+            });
             scheduleSave();
             showToast(`Saved ${name} (${buf.duration.toFixed(2)}s)`);
           } catch (_) {
@@ -3468,17 +3586,44 @@ function bindEvents() {
           }
           renderVocalRecorder();
         };
-        if (!sequencer.isPlaying) {
-          sequencer.start();
-          syncWakeLock(true);
-          $('btn-play').classList.add('playing');
-          $('btn-play').querySelector('.icon-play').textContent = '■';
-          $('btn-play').querySelector('.label').textContent = 'STOP';
+
+        if (sequencer.isPlaying) {
+          vocalArmPending = true;
+          renderVocalRecorder();
+          showToast('Armed — waiting for next Bar 1…');
+          return;
         }
-        vocalRecorder.start();
+
+        // 4-beat count-in when sequencer is stopped, then start beat + recorder together
+        const beatMs = (60 / Math.max(40, state.bpm)) * 1000;
+        vocalCountInBeat = 1;
+        audio.playClick(true, audio.currentTime + 0.01);
         renderVocalRecorder();
-        showToast('Recording vocal take over beat…');
+        vocalCountInTimer = window.setInterval(() => {
+          vocalCountInBeat += 1;
+          if (vocalCountInBeat <= 4) {
+            audio.playClick(false, audio.currentTime + 0.01);
+            renderVocalRecorder();
+            return;
+          }
+          window.clearInterval(vocalCountInTimer);
+          vocalCountInTimer = null;
+          vocalCountInBeat = 0;
+          if (!sequencer.isPlaying) {
+            sequencer.start();
+            syncWakeLock(true);
+            $('btn-play').classList.add('playing');
+            $('btn-play').querySelector('.icon-play').textContent = '■';
+            $('btn-play').querySelector('.label').textContent = 'STOP';
+          }
+          if (vocalRecorder && vocalRecorder.state === 'inactive') {
+            vocalRecorder.start();
+          }
+          renderVocalRecorder();
+          showToast('Recording vocal take (bar-synced)…');
+        }, beatMs);
       } catch (_) {
+        cancelVocalArm();
         showToast('Microphone permission denied');
       }
     });
@@ -3510,8 +3655,10 @@ function bindEvents() {
     haptic(14);
     const playing = sequencer.toggle();
     if (!playing) {
+      cancelVocalArm();
       audio.stopAllVocalTakes();
       if (vocalRecorder && vocalRecorder.state === 'recording') vocalRecorder.stop();
+      renderVocalRecorder();
     }
     syncWakeLock(playing);
     $('btn-play').classList.toggle('playing', playing);
@@ -4198,6 +4345,15 @@ function bindEvents() {
       drumViewMode = drumViewMode === 'pads' ? 'matrix' : 'pads';
       renderSeqView();
       showToast(drumViewMode === 'pads' ? 'Drum 16-Pad mode (no scroll)' : 'Drum 6-Lane Matrix');
+    });
+  }
+
+  // Vocal Timeline Recorder / Sampler Step Sequencer view toggle
+  if ($('btn-vocal-view-toggle')) {
+    $('btn-vocal-view-toggle').addEventListener('click', () => {
+      vocalViewMode = vocalViewMode === 'rec' ? 'seq' : 'rec';
+      renderSeqView();
+      showToast(vocalViewMode === 'rec' ? 'Vocal Timeline Recorder' : 'T7 Vocal Sampler Step Seq');
     });
   }
 
