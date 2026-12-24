@@ -344,3 +344,81 @@ export function detectRootMidi(buffer) {
   const midi = Math.round(69 + 12 * Math.log2(freq / 440));
   return Math.max(24, Math.min(96, midi));
 }
+
+/**
+ * Lightweight one-tap de-noise for mic recordings:
+ * 1) 1-pole high-pass (~75 Hz) to remove sub-rumble / AC hum / wind
+ * 2) Adaptive noise-floor soft gate estimated from the quietest 20% of frames
+ */
+export function denoiseAudioBuffer(ctx, src) {
+  const channels = src.numberOfChannels;
+  const len = src.length;
+  const sr = src.sampleRate || 44100;
+  const out = ctx.createBuffer(channels, len, sr);
+
+  // Step 1: High-pass filter per channel (~75 Hz)
+  const rc = 1 / (2 * Math.PI * 75);
+  const dt = 1 / sr;
+  const alpha = rc / (rc + dt);
+  const hpData = [];
+  for (let c = 0; c < channels; c++) {
+    const sd = src.getChannelData(c);
+    const dd = out.getChannelData(c);
+    let prevIn = 0;
+    let prevOut = 0;
+    for (let i = 0; i < len; i++) {
+      const y = alpha * (prevOut + sd[i] - prevIn);
+      prevIn = sd[i];
+      prevOut = y;
+      dd[i] = y;
+    }
+    hpData.push(dd);
+  }
+
+  // Step 2: Estimate noise floor RMS from 20ms frames
+  const frameSize = Math.max(256, Math.floor(sr * 0.02));
+  const numFrames = Math.ceil(len / frameSize);
+  const rmsList = [];
+  for (let f = 0; f < numFrames; f++) {
+    const start = f * frameSize;
+    const end = Math.min(len, start + frameSize);
+    let sumSq = 0;
+    let count = 0;
+    for (let i = start; i < end; i++) {
+      const v = hpData[0][i];
+      sumSq += v * v;
+      count++;
+    }
+    rmsList.push(Math.sqrt(sumSq / Math.max(1, count)));
+  }
+  const sorted = [...rmsList].sort((a, b) => a - b);
+  const floorIdx = Math.min(sorted.length - 1, Math.floor(sorted.length * 0.2));
+  const noiseFloor = Math.max(0.002, sorted[floorIdx] * 1.45);
+  const openThresh = noiseFloor * 2.2;
+
+  // Step 3: Smooth soft expander / gate envelope
+  const atkCoef = Math.exp(-1 / (sr * 0.004));
+  const relCoef = Math.exp(-1 / (sr * 0.06));
+  let env = 1;
+  for (let f = 0; f < numFrames; f++) {
+    const rms = rmsList[f];
+    let targetGain = 1;
+    if (rms < noiseFloor) {
+      targetGain = 0.08; // strong attenuation (~-22 dB)
+    } else if (rms < openThresh) {
+      const ratio = (rms - noiseFloor) / Math.max(0.0001, openThresh - noiseFloor);
+      targetGain = 0.08 + ratio * 0.92;
+    }
+    const start = f * frameSize;
+    const end = Math.min(len, start + frameSize);
+    for (let i = start; i < end; i++) {
+      const coef = targetGain > env ? atkCoef : relCoef;
+      env = coef * env + (1 - coef) * targetGain;
+      for (let c = 0; c < channels; c++) {
+        hpData[c][i] *= env;
+      }
+    }
+  }
+
+  return out;
+}

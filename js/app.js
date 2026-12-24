@@ -32,6 +32,7 @@ import {
 import {
   createSampleId,
   deleteSampleRecord,
+  denoiseAudioBuffer,
   detectRootMidi,
   drawWaveformPreview,
   encodeAudioBufferToWav,
@@ -3968,6 +3969,7 @@ function bindEvents() {
     });
   }
   if ($('btn-sample-norm')) $('btn-sample-norm').addEventListener('click', () => applySampleDsp(normalizeAudioBuffer, 'Normalized'));
+  if ($('btn-sample-denoise')) $('btn-sample-denoise').addEventListener('click', () => applySampleDsp(denoiseAudioBuffer, 'De-noised'));
   if ($('btn-sample-rev')) $('btn-sample-rev').addEventListener('click', () => applySampleDsp(reverseAudioBuffer, 'Reversed'));
   if ($('btn-sample-crop')) {
     $('btn-sample-crop').addEventListener('click', () => {
