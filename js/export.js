@@ -239,6 +239,36 @@ export async function renderProjectToWavBlob(state, sampleBuffers) {
   });
 
   const rendered = await ctx.startRendering();
+  // Mix in any unmuted cross-bar vocal takes (T7 VOCAL) if present
+  const vt = state.tracks.find((t) => t.isVocal);
+  const vocalAudible = vt && (hasSolo ? vt.solo : !vt.mute);
+  if (vocalAudible && Array.isArray(state.vocalTakes) && state.vocalTakes.length > 0) {
+    let maxDur = rendered.duration;
+    state.vocalTakes.forEach((tk) => {
+      if (tk.mute) return;
+      const b = sampleBuffers?.get(tk.id);
+      if (b && b.duration > maxDur) maxDur = b.duration;
+    });
+    const mixCtx = new OfflineAudioContext(2, Math.ceil(maxDur * sampleRate), sampleRate);
+    const baseSrc = mixCtx.createBufferSource();
+    baseSrc.buffer = rendered;
+    baseSrc.connect(mixCtx.destination);
+    baseSrc.start(0);
+    state.vocalTakes.forEach((tk) => {
+      if (tk.mute) return;
+      const b = sampleBuffers?.get(tk.id);
+      if (!b) return;
+      const s = mixCtx.createBufferSource();
+      s.buffer = b;
+      const g = mixCtx.createGain();
+      g.gain.value = Math.max(0, Math.min(2, (tk.volume ?? 1) * (vt.level ?? 0.9)));
+      s.connect(g);
+      g.connect(mixCtx.destination);
+      s.start(0.04);
+    });
+    const finalBuf = await mixCtx.startRendering();
+    return new Blob([encodeAudioBufferToWav(finalBuf)], { type: 'audio/wav' });
+  }
   const wavAb = encodeAudioBufferToWav(rendered);
   return new Blob([wavAb], { type: 'audio/wav' });
 }

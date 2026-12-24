@@ -100,6 +100,7 @@ let keysOctLock = true;
 let vocalRecorder = null;
 let vocalStream = null;
 let vocalChunks = [];
+const sampleUndoMap = new Map();
 
 const $ = (id) => document.getElementById(id);
 
@@ -988,6 +989,8 @@ function renderVocalRecorder() {
         <span class="sample-lib-name">${tk.name} <span class="sample-lib-meta">(${durTxt})</span></span>
         <div class="sample-lib-actions">
           <button type="button" class="btn-chip" data-vact="play" aria-label="Preview">▶</button>
+          <button type="button" class="btn-chip" data-vact="denoise" title="Auto de-noise take">DE-N</button>
+          <button type="button" class="btn-chip" data-vact="norm" title="Normalize take">NORM</button>
           <button type="button" class="track-ms-btn ${tk.mute ? 'muted' : ''}" data-vact="mute">M</button>
           <button type="button" class="btn-chip btn-danger-soft" data-vact="del">DEL</button>
         </div>
@@ -1007,6 +1010,22 @@ function renderVocalRecorder() {
       if (!buf) { showToast('Take not decoded yet'); return; }
       audio.playVocalTake(tk.id, buf, tk.volume ?? 1, vt);
     });
+    const runTakeDsp = async (fn, label) => {
+      audio.unlock();
+      const curBuf = audio.getSampleBuffer(tk.id);
+      if (!curBuf) { showToast('Take not decoded yet'); return; }
+      const nextBuf = fn(audio.ctx, curBuf);
+      const wavAb = encodeAudioBufferToWav(nextBuf);
+      audio.setSampleBuffer(tk.id, nextBuf, { name: tk.name, duration: nextBuf.duration });
+      await saveSampleRecord(tk.id, tk.name, wavAb, 'audio/wav');
+      tk.duration = nextBuf.duration;
+      scheduleSave();
+      renderVocalRecorder();
+      audio.playVocalTake(tk.id, nextBuf, tk.volume ?? 1, vt);
+      showToast(`${label}: ${tk.name}`);
+    };
+    card.querySelector('[data-vact="denoise"]').addEventListener('click', () => runTakeDsp(denoiseAudioBuffer, 'De-noised'));
+    card.querySelector('[data-vact="norm"]').addEventListener('click', () => runTakeDsp(normalizeAudioBuffer, 'Normalized'));
     card.querySelector('[data-vact="mute"]').addEventListener('click', () => {
       tk.mute = !tk.mute;
       if (tk.mute) audio.stopVocalTake(tk.id);
@@ -3413,7 +3432,13 @@ function bindEvents() {
       }
       try {
         await audio.unlock();
-        vocalStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        vocalStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          }
+        });
         vocalChunks = [];
         vocalRecorder = new MediaRecorder(vocalStream);
         vocalRecorder.ondataavailable = (ev) => {
@@ -3851,6 +3876,16 @@ function bindEvents() {
     const id = getActiveSampleId(track);
     const buf = audio.getSampleBuffer(id);
     if (!buf) { showToast('No active sample'); return; }
+    // Save snapshot for Undo (up to 10 steps per sample)
+    const stack = sampleUndoMap.get(id) || [];
+    stack.push({
+      buffer: buf,
+      start: typeof targetObj.sampleStart === 'number' ? targetObj.sampleStart : 0,
+      end: typeof targetObj.sampleEnd === 'number' ? targetObj.sampleEnd : 1
+    });
+    if (stack.length > 10) stack.shift();
+    sampleUndoMap.set(id, stack);
+
     const nextBuf = fn(audio.ctx, buf);
     const wavAb = encodeAudioBufferToWav(nextBuf);
     const name = audio.getSampleMeta(id)?.name || targetObj.sampleName || 'Sample';
@@ -3868,6 +3903,34 @@ function bindEvents() {
     else playLiveNote(track, track.sampleRoot ?? 60, 0.9, false);
     showToast(`${label}: ${name}`);
   };
+
+  if ($('btn-sample-undo')) {
+    $('btn-sample-undo').addEventListener('click', async () => {
+      audio.unlock();
+      const track = getSelectedTrack();
+      const targetObj = getTargetSoundParams(track);
+      const id = getActiveSampleId(track);
+      const stack = sampleUndoMap.get(id);
+      if (!stack || !stack.length) {
+        showToast('Nothing to undo on this sample');
+        return;
+      }
+      const prev = stack.pop();
+      const name = audio.getSampleMeta(id)?.name || targetObj.sampleName || 'Sample';
+      const wavAb = encodeAudioBufferToWav(prev.buffer);
+      audio.setSampleBuffer(id, prev.buffer, { name, duration: prev.buffer.duration });
+      await saveSampleRecord(id, name, wavAb, 'audio/wav');
+      const rec = sampleLibRecords.find((r) => r.id === id);
+      if (rec) { rec.bytes = wavAb.byteLength; rec.duration = prev.buffer.duration; }
+      targetObj.sampleStart = prev.start;
+      targetObj.sampleEnd = prev.end;
+      scheduleSave();
+      syncSamplerPanel();
+      if (track.isDrum) playDrumLane(track, track.selectedLane || 0, 0.9, false);
+      else playLiveNote(track, track.sampleRoot ?? 60, 0.9, false);
+      showToast(`Undid edit: ${name}`);
+    });
+  }
 
   if ($('input-import-sample')) {
     $('input-import-sample').addEventListener('change', async (e) => {
@@ -3895,7 +3958,13 @@ function bindEvents() {
       }
       try {
         audio.unlock();
-        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          }
+        });
         micChunks = [];
         micRecTarget = getActiveSampleId(getSelectedTrack());
         micRecorder = new MediaRecorder(micStream);
