@@ -1,12 +1,18 @@
 import {
   CHORD_VOICINGS,
+  MAX_TRACKS,
   NOTE_NAMES,
   PATTERN_NAMES,
   SCALES,
   SKIFF_THEMES,
   SYNTH_ENGINES,
   createDemoProject,
+  createDrumTrack,
+  createEmptyDrumLanes,
+  createEmptySteps,
+  createInstrumentTrack,
   createStep,
+  createVocalTrack,
   formatStepNotes,
   getStepNotes,
   hasStepLocks,
@@ -737,6 +743,70 @@ function renderPatternBar() {
   $('pattern-length').value = String(getCurrentPattern().length || 16);
 }
 
+let managingTrackIdx = -1;
+
+function reindexTracks() {
+  state.tracks.forEach((t, i) => { t.id = i; });
+  if (state.selectedTrack >= state.tracks.length) {
+    state.selectedTrack = Math.max(0, state.tracks.length - 1);
+  }
+}
+
+function getNextTrackColor() {
+  const theme = SKIFF_THEMES[state.theme] || SKIFF_THEMES.eva01;
+  const pal = theme.trackColors || ['#7cff5b', '#ff7a18', '#b77aff', '#38e8c6', '#ffd166', '#ff4f9a'];
+  return pal[state.tracks.length % pal.length];
+}
+
+function openAddTrackModal() {
+  if (state.tracks.length >= MAX_TRACKS) {
+    showToast(`Maximum ${MAX_TRACKS} tracks`);
+    return;
+  }
+  $('add-track-modal')?.classList.remove('hidden');
+}
+
+function addTrackOfType(type) {
+  if (state.tracks.length >= MAX_TRACKS) return;
+  const idx = state.tracks.length;
+  const color = getNextTrackColor();
+  let newTrack;
+  if (type === 'drum') {
+    const num = state.tracks.filter((t) => t.isDrum).length + 1;
+    newTrack = createDrumTrack(idx, num > 1 ? `DRM ${num}` : 'DRUMS', color);
+  } else if (type === 'vocal') {
+    const num = state.tracks.filter((t) => t.isVocal).length + 1;
+    newTrack = createVocalTrack(idx, num > 1 ? `VOC ${num}` : 'VOCAL', color);
+  } else {
+    const num = state.tracks.filter((t) => !t.isDrum && !t.isVocal).length + 1;
+    newTrack = createInstrumentTrack(idx, `INST ${num}`, color, 'fm-grand-ep');
+  }
+  state.tracks.push(newTrack);
+  state.patterns.forEach((ptn) => {
+    ptn.tracks.push(newTrack.isDrum ? createEmptyDrumLanes() : createEmptySteps(newTrack.defaultNote));
+  });
+  reindexTracks();
+  state.selectedTrack = idx;
+  applyTheme();
+  scheduleSave();
+  renderAll();
+  $('add-track-modal')?.classList.add('hidden');
+  showToast(`Added ${newTrack.name}`);
+}
+
+function openManageTrackModal(idx) {
+  const tr = state.tracks[idx];
+  if (!tr) return;
+  managingTrackIdx = idx;
+  const titleEl = $('manage-track-title');
+  if (titleEl) titleEl.textContent = `T${idx + 1} ${tr.name}`;
+  const delBtn = $('btn-trk-delete');
+  if (delBtn) delBtn.disabled = state.tracks.length <= 1;
+  const dupBtn = $('btn-trk-dup');
+  if (dupBtn) dupBtn.disabled = state.tracks.length >= MAX_TRACKS;
+  $('manage-track-modal')?.classList.remove('hidden');
+}
+
 function renderTrackList() {
   const list = $('track-list');
   list.innerHTML = '';
@@ -751,10 +821,11 @@ function renderTrackList() {
     if (isStaged) el.classList.add('staged-mute');
     el.setAttribute('role', 'button');
     el.setAttribute('tabindex', '0');
+    el.title = 'Tap to select · Long-press to rename / duplicate / delete';
 
     el.innerHTML = `
       <div class="track-pill-top">
-        <span class="track-num">T${idx + 1}</span>
+        <span class="track-num">T${idx + 1}${track.isVocal ? '🎤' : track.isDrum ? '🥁' : ''}</span>
         <div class="track-ms-group">
           <button type="button" class="track-ms-btn ${track.mute ? 'muted' : ''} ${isStaged ? 'staged-mute' : ''}" data-mute="${idx}" aria-label="Mute ${track.name}">${isStaged ? '•' : 'M'}</button>
           <button type="button" class="track-ms-btn ${track.solo ? 'soloed' : ''}" data-solo="${idx}" aria-label="Solo ${track.name}">S</button>
@@ -763,7 +834,25 @@ function renderTrackList() {
       <div class="track-name">${track.name}</div>
     `;
 
+    // Long-press track pill to open Manage Track modal (Rename / Duplicate / Delete)
+    let lpTimer = null;
+    let lpFired = false;
+    el.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('[data-mute],[data-solo]')) return;
+      lpFired = false;
+      lpTimer = window.setTimeout(() => {
+        lpFired = true;
+        haptic(14);
+        openManageTrackModal(idx);
+      }, 420);
+    });
+    const cancelLp = () => { if (lpTimer) { window.clearTimeout(lpTimer); lpTimer = null; } };
+    el.addEventListener('pointerup', cancelLp);
+    el.addEventListener('pointerleave', cancelLp);
+    el.addEventListener('pointercancel', cancelLp);
+
     el.addEventListener('click', (e) => {
+      if (lpFired) { lpFired = false; return; }
       const soloBtn = e.target.closest('[data-solo]');
       if (soloBtn) {
         e.stopPropagation();
@@ -804,6 +893,20 @@ function renderTrackList() {
 
     list.appendChild(el);
   });
+
+  if (state.tracks.length < MAX_TRACKS) {
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'track-add-btn';
+    addBtn.setAttribute('aria-label', 'Add new track');
+    addBtn.title = 'Add Drum Kit, Instrument, or Vocal track';
+    addBtn.textContent = '+';
+    addBtn.addEventListener('click', () => {
+      haptic(8);
+      openAddTrackModal();
+    });
+    list.appendChild(addBtn);
+  }
   syncTrackAccent();
 }
 
@@ -1596,14 +1699,95 @@ function renderMiniPianoLayer(board, startOct, track, step, stepNotes) {
   });
 }
 
+let seqKeysTopOct = 3;
+
 function renderMiniSeqPiano(track, step, stepNotes) {
+  const scroller = $('seq-keys-scroller');
+  const rail = $('seq-keys-rail');
+  if (!scroller || !rail) return;
+
   const rootNote = stepNotes[0] ?? track.defaultNote ?? 48;
-  const lowerOct = Math.max(1, Math.min(4, Math.floor(rootNote / 12) - 2));
-  const upperOct = lowerOct + 1;
-  if ($('seq-mini-upper-lbl')) $('seq-mini-upper-lbl').textContent = `O${upperOct}`;
-  if ($('seq-mini-lower-lbl')) $('seq-mini-lower-lbl').textContent = `O${lowerOct}`;
-  renderMiniPianoLayer($('seq-mini-piano-upper'), upperOct, track, step, stepNotes);
-  renderMiniPianoLayer($('seq-mini-piano-lower'), lowerOct, track, step, stepNotes);
+  const stepLowerOct = Math.max(0, Math.min(6, Math.floor(rootNote / 12) - 1));
+  seqKeysTopOct = Math.max(1, Math.min(7, stepLowerOct + 1));
+
+  scroller.innerHTML = '';
+  rail.innerHTML = '';
+  const octs = [7, 6, 5, 4, 3, 2, 1, 0];
+  const railBtns = new Map();
+
+  const updateRailHighlight = (topOct) => {
+    const clampedTop = Math.max(1, Math.min(7, topOct));
+    seqKeysTopOct = clampedTop;
+    octs.forEach((o) => {
+      railBtns.get(o)?.classList.toggle('active', o === clampedTop || o === clampedTop - 1);
+    });
+  };
+  const getStepPx = () => (scroller.clientHeight / 2) + 3;
+  const snapToTopOct = (topOct, smooth = true) => {
+    const targetTopOct = Math.max(1, Math.min(7, topOct));
+    const idx = octs.indexOf(targetTopOct);
+    if (idx < 0) return;
+    scroller.scrollTo({ top: Math.max(0, idx * getStepPx()), behavior: smooth ? 'smooth' : 'auto' });
+    updateRailHighlight(targetTopOct);
+  };
+
+  octs.forEach((o) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'oct-snap-row';
+    const board = document.createElement('div');
+    board.className = 'piano-board';
+    renderMiniPianoLayer(board, o, track, step, stepNotes);
+    wrap.appendChild(board);
+    scroller.appendChild(wrap);
+
+    const rBtn = document.createElement('button');
+    rBtn.type = 'button';
+    rBtn.className = 'oct-rail-btn';
+    rBtn.textContent = `O${o}`;
+    rBtn.addEventListener('click', () => {
+      haptic(6);
+      snapToTopOct(o === 0 ? 1 : o, true);
+    });
+    rail.appendChild(rBtn);
+    railBtns.set(o, rBtn);
+  });
+
+  let railDragging = false;
+  const pickRailOct = (clientY) => {
+    const rect = rail.getBoundingClientRect();
+    if (!rect.height) return;
+    const ratio = Math.max(0, Math.min(0.999, (clientY - rect.top) / rect.height));
+    const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    scroller.scrollTop = ratio * maxScroll;
+    const idx = Math.round(scroller.scrollTop / Math.max(10, getStepPx()));
+    updateRailHighlight(octs[Math.max(0, Math.min(octs.length - 2, idx))]);
+  };
+  rail.onpointerdown = (e) => {
+    e.preventDefault();
+    railDragging = true;
+    scroller.classList.add('rail-dragging');
+    rail.setPointerCapture?.(e.pointerId);
+    pickRailOct(e.clientY);
+  };
+  rail.onpointermove = (e) => { if (railDragging) pickRailOct(e.clientY); };
+  const stopRail = (e) => {
+    if (!railDragging) return;
+    railDragging = false;
+    scroller.classList.remove('rail-dragging');
+    if (e && rail.hasPointerCapture?.(e.pointerId)) rail.releasePointerCapture(e.pointerId);
+    const idx = Math.round(scroller.scrollTop / Math.max(10, getStepPx()));
+    snapToTopOct(octs[Math.max(0, Math.min(octs.length - 2, idx))], true);
+  };
+  rail.onpointerup = stopRail;
+  rail.onpointercancel = stopRail;
+
+  scroller.onscroll = () => {
+    if (railDragging) return;
+    const idx = Math.round(scroller.scrollTop / Math.max(10, getStepPx()));
+    updateRailHighlight(octs[Math.max(0, Math.min(octs.length - 2, idx))]);
+  };
+
+  window.requestAnimationFrame(() => snapToTopOct(seqKeysTopOct, false));
 }
 
 function renderStepEditor() {
@@ -3399,6 +3583,90 @@ function bindEvents() {
   if ($('app-select-modal')) {
     $('app-select-modal').addEventListener('click', (e) => {
       if (e.target === $('app-select-modal')) closeSelectModal();
+    });
+  }
+
+  // Dynamic Add / Manage Track modals (v2.0)
+  document.querySelectorAll('[data-add-type]').forEach((btn) => {
+    btn.addEventListener('click', () => addTrackOfType(btn.dataset.addType));
+  });
+  if ($('btn-add-track-close')) {
+    $('btn-add-track-close').addEventListener('click', () => $('add-track-modal')?.classList.add('hidden'));
+  }
+  if ($('add-track-modal')) {
+    $('add-track-modal').addEventListener('click', (e) => {
+      if (e.target === $('add-track-modal')) $('add-track-modal').classList.add('hidden');
+    });
+  }
+  if ($('btn-manage-track-close')) {
+    $('btn-manage-track-close').addEventListener('click', () => $('manage-track-modal')?.classList.add('hidden'));
+  }
+  if ($('manage-track-modal')) {
+    $('manage-track-modal').addEventListener('click', (e) => {
+      if (e.target === $('manage-track-modal')) $('manage-track-modal').classList.add('hidden');
+    });
+  }
+  if ($('btn-trk-rename')) {
+    $('btn-trk-rename').addEventListener('click', async () => {
+      const tr = state.tracks[managingTrackIdx];
+      if (!tr) return;
+      $('manage-track-modal')?.classList.add('hidden');
+      const next = await showAppDialog({
+        title: 'RENAME TRACK',
+        message: 'Enter a new track name:',
+        inputValue: tr.name,
+        confirmText: 'SAVE'
+      });
+      if (!next || !next.trim()) return;
+      tr.name = next.trim().slice(0, 12).toUpperCase();
+      tr.short = tr.name.slice(0, 3);
+      scheduleSave();
+      renderAll();
+      showToast(`Renamed to ${tr.name}`);
+    });
+  }
+  if ($('btn-trk-dup')) {
+    $('btn-trk-dup').addEventListener('click', () => {
+      const tr = state.tracks[managingTrackIdx];
+      if (!tr || state.tracks.length >= MAX_TRACKS) return;
+      const clone = JSON.parse(JSON.stringify(tr));
+      clone.name = `${tr.name.slice(0, 8)} 2`;
+      clone.short = clone.name.slice(0, 3);
+      state.tracks.splice(managingTrackIdx + 1, 0, clone);
+      state.patterns.forEach((ptn) => {
+        const srcSteps = ptn.tracks[managingTrackIdx];
+        ptn.tracks.splice(managingTrackIdx + 1, 0, JSON.parse(JSON.stringify(srcSteps)));
+      });
+      reindexTracks();
+      state.selectedTrack = managingTrackIdx + 1;
+      applyTheme();
+      scheduleSave();
+      renderAll();
+      $('manage-track-modal')?.classList.add('hidden');
+      showToast(`Duplicated ${clone.name}`);
+    });
+  }
+  if ($('btn-trk-delete')) {
+    $('btn-trk-delete').addEventListener('click', async () => {
+      const tr = state.tracks[managingTrackIdx];
+      if (!tr || state.tracks.length <= 1) return;
+      $('manage-track-modal')?.classList.add('hidden');
+      const ok = await showAppDialog({
+        title: 'DELETE TRACK',
+        message: `Remove "${tr.name}" and its steps from all patterns?`,
+        confirmText: 'DELETE',
+        danger: true
+      });
+      if (!ok) return;
+      state.tracks.splice(managingTrackIdx, 1);
+      state.patterns.forEach((ptn) => {
+        ptn.tracks.splice(managingTrackIdx, 1);
+      });
+      reindexTracks();
+      applyTheme();
+      scheduleSave();
+      renderAll();
+      showToast(`Deleted ${tr.name}`);
     });
   }
 

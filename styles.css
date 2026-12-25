@@ -2521,11 +2521,23 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .ribbon-body {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   padding: 9px 10px;
   -webkit-overflow-scrolling: touch;
+}
+
+#ribbon-pane-note.active {
+  flex: 1;
+  min-height: 0;
+}
+
+#step-note-row.note-picker-wrap {
+  flex: 1;
+  min-height: 0;
 }
 
 .ribbon-pane {
@@ -4121,4 +4133,157 @@ input[type="range"]::-moz-range-thumb {
 select.compact-select {
   touch-action: none;
   -webkit-touch-callout: none;
+}
+
+/* ============================================
+   v2.0 DYNAMIC USER-ARRANGED TRACK RAIL
+   ============================================ */
+.track-list {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.track-pill {
+  flex: 1 0 74px;
+  min-width: 70px;
+}
+
+.track-add-btn {
+  flex: 0 0 42px;
+  min-width: 42px;
+  border: 1px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel-2));
+  color: var(--accent);
+  border-radius: var(--radius-sm);
+  font-size: 1.25rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.track-add-btn:active {
+  transform: scale(0.95);
+}
+
+.add-track-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.add-track-opt {
+  width: 100%;
+  padding: 12px;
+}
+
+@media (min-width: 1024px), (orientation: landscape) and (max-height: 560px) {
+  .track-list {
+    flex-direction: column;
+    overflow-x: visible;
+    overflow-y: auto;
+  }
+  .track-pill {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+  .track-add-btn {
+    flex: 0 0 36px;
+    min-height: 36px;
+  }
+}
+
+/* ============================================
+   BOTTOM TRANSPORT BAR (ABOVE TABS) &
+   SEQ VERTICAL SNAPPING O7–O0 KEYBOARD
+   ============================================ */
+.bottom-transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 8px;
+  background: color-mix(in srgb, var(--bg) 60%, var(--panel));
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.bottom-transport .transport-controls {
+  width: 100%;
+  max-width: 560px;
+  justify-content: center;
+  gap: 6px;
+}
+
+.toast {
+  bottom: calc(114px + var(--safe-bottom));
+}
+
+.seq-keys-snap-shell {
+  display: flex;
+  gap: 5px;
+  flex: 1;
+  min-height: 120px;
+  height: auto;
+}
+
+.seq-oct-rail {
+  width: 28px;
+  gap: 2px;
+  padding: 2px;
+}
+
+.seq-oct-rail .oct-rail-btn {
+  font-size: 0.5rem;
+  border-radius: 4px;
+}
+
+.seq-oct-scroller .oct-snap-row .piano-board {
+  padding: 2px;
+}
+
+.seq-oct-scroller .piano-key {
+  padding-bottom: 4px;
+  font-size: 0.56rem;
+}
+
+.seq-oct-scroller .piano-key.white.in-scale::after {
+  bottom: 16px;
+  width: 5px;
+  height: 5px;
+}
+
+.seq-oct-scroller .piano-key.black {
+  top: 2px;
+  height: 58%;
+  font-size: 0.46rem;
+}
+
+.seq-oct-scroller .piano-key.selected-note.white {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--track-color) 48%, #ffffff), var(--track-color));
+  color: #111317;
+}
+
+.seq-oct-scroller .piano-key.selected-note.black {
+  background: linear-gradient(180deg, var(--track-color), color-mix(in srgb, var(--track-color) 72%, #111317));
+  color: #111317;
+  border-color: var(--track-color);
+}
+
+@media (max-width: 719px) {
+  .seq-keys-snap-shell {
+    min-height: 112px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .bottom-transport {
+    padding: 3px 8px;
+  }
+  .seq-keys-snap-shell {
+    min-height: 98px;
+  }
 }

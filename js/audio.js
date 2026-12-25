@@ -102,7 +102,7 @@ export class AudioEngine {
       dlyThrow: false
     };
     this.currentBpm = 118;
-    this.trackLevels = new Float32Array(7);
+    this.trackLevels = new Float32Array(8);
   }
 
   init() {

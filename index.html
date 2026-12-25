@@ -46,7 +46,7 @@
       <div class="splash-rule"></div>
       <div class="splash-meta">
         <span class="splash-by">by innofadee</span>
-        <span class="splash-ver">v1.6.1</span>
+        <span class="splash-ver">v2.0.0</span>
       </div>
     </div>
   </div>
@@ -66,36 +66,13 @@
           <rect x="7" y="21" width="18" height="3" rx="1.5" class="logo-pad-a"/>
         </svg>
         <span class="brand-name">STEPBOX</span>
-        <span class="brand-sub">v1.6.1</span>
-      </div>
-
-      <div class="transport-controls">
-        <button id="btn-play" class="btn-transport btn-play" type="button" aria-label="Play or Stop">
-          <span class="icon-play">▶</span>
-          <span class="label">PLAY</span>
-        </button>
-        <button id="btn-rec" class="btn-transport btn-rec" type="button" aria-label="Toggle live record">
-          <span class="rec-dot"></span>
-          <span class="label">REC</span>
-        </button>
-
-        <div class="bpm-group" aria-label="Tempo BPM">
-          <button id="btn-bpm-dec" class="btn-mini" type="button" aria-label="Decrease BPM">−</button>
-          <div class="readout">
-            <span id="bpm-val" class="readout-val">118</span>
-            <span class="readout-lbl">BPM</span>
-          </div>
-          <button id="btn-bpm-inc" class="btn-mini" type="button" aria-label="Increase BPM">+</button>
-        </div>
-
-        <button id="btn-tap" class="btn-mini btn-tap" type="button">TAP</button>
-        <button id="btn-metronome" class="btn-mini btn-tap" type="button" title="Toggle metronome click">MET</button>
+        <span class="brand-sub">v2.0.0</span>
       </div>
 
       <div class="transport-meta">
         <button id="btn-deck-toggle" class="status-pill btn-hw-mod active" type="button" title="Show or hide OLED &amp; K1-K4 deck">DECK</button>
         <button id="btn-bpm-lock" class="status-pill btn-hw-mod" type="button" title="Lock BPM to prevent accidental tempo changes">LOCK</button>
-        <button id="btn-theme" class="status-pill btn-hw-mod" type="button" title="Cycle EVA theme (EVA-01 / EVA-02 / EVA-00)">EVA-01</button>
+        <button id="btn-theme" class="status-pill btn-hw-mod" type="button" title="Cycle EVA theme">EVA-01</button>
         <button id="btn-cheatsheet" class="status-pill btn-hw-mod" type="button" title="Short-forms cheat sheet">?</button>
         <span id="save-status" class="status-pill save-pill">SAVED</span>
         <button id="midi-pill" class="status-pill status-midi" type="button">MIDI</button>
@@ -215,15 +192,9 @@
                     </div>
                   </div>
                   <div id="step-chord-strip" class="step-chord-strip" aria-label="One-tap chord voicing selector"></div>
-                  <div id="seq-mini-piano" class="seq-dual-mini-piano" aria-label="Dual-layer mini piano note and chord input">
-                    <div class="seq-mini-row">
-                      <span id="seq-mini-upper-lbl" class="seq-mini-oct-lbl">O4</span>
-                      <div id="seq-mini-piano-upper" class="seq-mini-piano"></div>
-                    </div>
-                    <div class="seq-mini-row">
-                      <span id="seq-mini-lower-lbl" class="seq-mini-oct-lbl">O3</span>
-                      <div id="seq-mini-piano-lower" class="seq-mini-piano"></div>
-                    </div>
+                  <div id="seq-mini-piano" class="seq-keys-snap-shell" aria-label="Vertical snapping mini piano note and chord input">
+                    <div id="seq-keys-rail" class="keys-oct-rail seq-oct-rail" aria-label="SEQ octave swipe rail"></div>
+                    <div id="seq-keys-scroller" class="keys-oct-scroller seq-oct-scroller" aria-label="SEQ vertical octave keyboards"></div>
                   </div>
                 </div>
               </div>
@@ -672,12 +643,38 @@
               <div id="install-hint" class="install-hint hidden">
                 <button id="btn-install-pwa" class="btn-chip btn-accent" type="button">INSTALL APP</button>
               </div>
-              <p class="card-note" style="margin-top:6px;">StepBox <strong>v1.6.1</strong> · by <strong>innofadee</strong></p>
+              <p class="card-note" style="margin-top:6px;">StepBox <strong>v2.0.0</strong> · by <strong>innofadee</strong></p>
             </div>
           </div>
         </section>
       </div>
     </main>
+
+    <!-- Thumb-friendly Bottom Transport Bar (above tabs) -->
+    <div class="bottom-transport" role="region" aria-label="Playback Transport">
+      <div class="transport-controls">
+        <button id="btn-play" class="btn-transport btn-play" type="button" aria-label="Play or Stop">
+          <span class="icon-play">▶</span>
+          <span class="label">PLAY</span>
+        </button>
+        <button id="btn-rec" class="btn-transport btn-rec" type="button" aria-label="Toggle live record">
+          <span class="rec-dot"></span>
+          <span class="label">REC</span>
+        </button>
+
+        <div class="bpm-group" aria-label="Tempo BPM">
+          <button id="btn-bpm-dec" class="btn-mini" type="button" aria-label="Decrease BPM">−</button>
+          <div class="readout">
+            <span id="bpm-val" class="readout-val">118</span>
+            <span class="readout-lbl">BPM</span>
+          </div>
+          <button id="btn-bpm-inc" class="btn-mini" type="button" aria-label="Increase BPM">+</button>
+        </div>
+
+        <button id="btn-tap" class="btn-mini btn-tap" type="button">TAP</button>
+        <button id="btn-metronome" class="btn-mini btn-tap" type="button" title="Toggle metronome click">MET</button>
+      </div>
+    </div>
 
     <!-- Bottom Tab Navigation (7 tabs grouped by 4-stage workflow) -->
     <nav class="tab-bar tab-bar-7 workflow-tabs" aria-label="Views">
@@ -736,6 +733,41 @@
         <div id="fx-xy-modal-dot" class="fx-xy-dot"></div>
         <span id="fx-xy-modal-lx" class="fx-xy-lbl fx-xy-lbl-x">X →</span>
         <span id="fx-xy-modal-ly" class="fx-xy-lbl fx-xy-lbl-y">↑ Y</span>
+      </div>
+    </div>
+  </div>
+  <div id="add-track-modal" class="modal-backdrop modal-center hidden" role="dialog" aria-modal="true" aria-label="Add Track">
+    <div class="modal-sheet app-dialog-sheet">
+      <div class="modal-head">
+        <span class="panel-title">ADD TRACK</span>
+        <button id="btn-add-track-close" class="btn-chip" type="button">CLOSE</button>
+      </div>
+      <div class="add-track-grid">
+        <button type="button" class="preset-btn add-track-opt" data-add-type="drum">
+          <span class="preset-name">🥁 DRUM KIT</span>
+          <span class="preset-meta">6-lane kit · synth or custom samples</span>
+        </button>
+        <button type="button" class="preset-btn add-track-opt" data-add-type="inst">
+          <span class="preset-name">🎹 INSTRUMENT</span>
+          <span class="preset-meta">Synth engine or chromatic sampler</span>
+        </button>
+        <button type="button" class="preset-btn add-track-opt" data-add-type="vocal">
+          <span class="preset-name">🎤 VOCAL</span>
+          <span class="preset-meta">Cross-bar multi-take recorder</span>
+        </button>
+      </div>
+    </div>
+  </div>
+  <div id="manage-track-modal" class="modal-backdrop modal-center hidden" role="dialog" aria-modal="true" aria-label="Manage Track">
+    <div class="modal-sheet app-dialog-sheet">
+      <div class="modal-head">
+        <span id="manage-track-title" class="panel-title">MANAGE TRACK</span>
+        <button id="btn-manage-track-close" class="btn-chip" type="button">DONE</button>
+      </div>
+      <div class="add-track-grid">
+        <button id="btn-trk-rename" type="button" class="btn-chip">RENAME TRACK</button>
+        <button id="btn-trk-dup" type="button" class="btn-chip">DUPLICATE TRACK</button>
+        <button id="btn-trk-delete" type="button" class="btn-chip btn-danger-soft">DELETE TRACK</button>
       </div>
     </div>
   </div>

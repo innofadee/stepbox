@@ -1,4 +1,4 @@
-import { createDemoProject, createEmptySteps, createVocalTrack } from './data.js';
+import { createDemoProject } from './data.js';
 
 const STORAGE_KEY = 'stepbox_project_v2';
 
@@ -8,17 +8,8 @@ function normalizeProject(parsed) {
   if (typeof parsed.chainEnabled !== 'boolean') parsed.chainEnabled = false;
   if (!Array.isArray(parsed.chain) || !parsed.chain.length) parsed.chain = [0, 0, 1, 0];
   if (typeof parsed.stagedMutesMode !== 'boolean') parsed.stagedMutesMode = false;
-  // Seamlessly migrate existing 6-track saves to 7 tracks by appending T7 VOCAL
-  if (Array.isArray(parsed.tracks) && parsed.tracks.length === 6) {
-    parsed.tracks.push(createVocalTrack());
-    if (Array.isArray(parsed.patterns)) {
-      parsed.patterns.forEach((ptn) => {
-        if (Array.isArray(ptn.tracks) && ptn.tracks.length === 6) {
-          ptn.tracks.push(createEmptySteps(60));
-        }
-      });
-    }
-  }
+  parsed.tracks.forEach((t, idx) => { t.id = idx; });
+  if (parsed.selectedTrack >= parsed.tracks.length) parsed.selectedTrack = 0;
   return parsed;
 }
 
@@ -31,7 +22,7 @@ export function loadProject() {
       !parsed ||
       parsed.version !== 2 ||
       !Array.isArray(parsed.tracks) ||
-      !parsed.tracks[0]?.isDrum ||
+      parsed.tracks.length < 1 ||
       !Array.isArray(parsed.patterns)
     ) {
       return createDemoProject();
@@ -68,8 +59,7 @@ export function parseProjectJson(text) {
   if (
     !parsed ||
     !Array.isArray(parsed.tracks) ||
-    parsed.tracks.length < 6 ||
-    !parsed.tracks[0]?.isDrum ||
+    parsed.tracks.length < 1 ||
     !Array.isArray(parsed.patterns)
   ) {
     throw new Error('Invalid StepBox v2 project file.');

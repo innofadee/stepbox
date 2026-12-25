@@ -3,7 +3,8 @@ import { DRUM_KITS, DRUM_LANE_DEFS, SYNTH_ENGINES, SYNTH_PRESETS } from './prese
 export { DRUM_LANE_DEFS, SYNTH_ENGINES };
 
 export const MAX_STEPS = 64;
-export const NUM_TRACKS = 7;
+export const NUM_TRACKS = 4;
+export const MAX_TRACKS = 8;
 export const NUM_PATTERNS = 8;
 export const PATTERN_NAMES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
@@ -132,17 +133,56 @@ function makeSynthTrack(id, name, short, color, presetId, midiChannel) {
   };
 }
 
-export function createVocalTrack() {
+export function createDrumTrack(id = 0, name = 'DRUMS', color = '#7cff5b') {
+  const kit = DRUM_KITS[1];
   return {
-    id: 6,
-    name: 'VOCAL',
-    short: 'VOC',
+    id,
+    name,
+    short: name.slice(0, 3).toUpperCase(),
+    isDrum: true,
+    isVocal: false,
+    engine: 'drum',
+    presetId: kit.id,
+    presetName: kit.name,
+    color,
+    mute: false,
+    solo: false,
+    level: 0.92,
+    pan: 0,
+    tune: 0,
+    decay: 0.5,
+    filter: 0.78,
+    drive: 0.35,
+    reverb: 0.14,
+    delay: 0.08,
+    defaultNote: 36,
+    selectedLane: 0,
+    midiChannel: 10,
+    midiEnabled: true,
+    lanes: DRUM_LANE_DEFS.map((def, i) => ({
+      id: def.id,
+      key: def.key,
+      label: def.label,
+      short: def.short,
+      note: def.note,
+      color: def.color,
+      mute: false,
+      ...kit.lanes[i]
+    }))
+  };
+}
+
+export function createVocalTrack(id = 6, name = 'VOCAL', color = '#ff4f9a') {
+  return {
+    id,
+    name,
+    short: name.slice(0, 3).toUpperCase(),
     isDrum: false,
     isVocal: true,
     engine: 'sampler',
     presetId: 'vocal-sampler',
     presetName: 'Vocal Sampler',
-    color: '#ff4f9a',
+    color,
     mute: false,
     solo: false,
     level: 0.88,
@@ -162,56 +202,21 @@ export function createVocalTrack() {
     sampleFadeOut: 0.04,
     defaultNote: 60,
     arp: { enabled: false, mode: 'up', octaves: 1, rate: 2 },
-    midiChannel: 7,
+    midiChannel: Math.min(16, id + 1),
     midiEnabled: false
   };
 }
 
-export function createDefaultTracks() {
-  const kit = DRUM_KITS[1]; // 909 Club starter kit
-  const drumTrack = {
-    id: 0,
-    name: 'DRUMS',
-    short: 'DRM',
-    isDrum: true,
-    engine: 'drum',
-    presetId: kit.id,
-    presetName: kit.name,
-    color: '#f59e0b',
-    mute: false,
-    solo: false,
-    level: 0.92,
-    pan: 0,
-    tune: 0,
-    decay: 0.5,
-    filter: 0.78,
-    drive: 0.35,
-    reverb: 0.14,
-    delay: 0.08,
-    defaultNote: 36,
-    selectedLane: 0,
-    midiChannel: 10, // Standard MIDI drum channel
-    midiEnabled: true,
-    lanes: DRUM_LANE_DEFS.map((def, i) => ({
-      id: def.id,
-      key: def.key,
-      label: def.label,
-      short: def.short,
-      note: def.note,
-      color: def.color,
-      mute: false,
-      ...kit.lanes[i]
-    }))
-  };
+export function createInstrumentTrack(id, name = 'INST', color = '#38bdf8', presetId = 'fm-grand-ep') {
+  return makeSynthTrack(id, name, name.slice(0, 3).toUpperCase(), color, presetId, Math.min(16, id + 1));
+}
 
+export function createDefaultTracks() {
   return [
-    drumTrack,
-    makeSynthTrack(1, 'BASS', 'BAS', '#38bdf8', 'bass-analog', 2),
-    makeSynthTrack(2, 'FM', 'FM', '#a78bfa', 'fm-bell', 3),
-    makeSynthTrack(3, 'PAD', 'PAD', '#4ade80', 'pad-juno', 4),
-    makeSynthTrack(4, 'LEAD', 'LD', '#fb7185', 'lead-saw', 5),
-    makeSynthTrack(5, 'PLUCK', 'PLK', '#2dd4bf', 'pluck-house', 6),
-    createVocalTrack()
+    createDrumTrack(0, 'DRUMS', '#7cff5b'),
+    makeSynthTrack(1, 'BASS', 'BAS', '#ff7a18', 'bass-analog', 2),
+    makeSynthTrack(2, 'KEYS', 'KEY', '#b77aff', 'fm-grand-ep', 3),
+    makeSynthTrack(3, 'PAD', 'PAD', '#38e8c6', 'pad-juno', 4)
   ];
 }
 
@@ -247,11 +252,10 @@ export function createDemoProject() {
   setSteps(dA[5], [3, 9, 15], 48, [0.62, 0.58, 0.68], 85); // Perc
 
   setSteps(pA.tracks[1], [0, 3, 6, 8, 10, 14], [45, 45, 48, 43, 45, 50], [0.92, 0.72, 0.82, 0.85, 0.76, 0.84]); // Bass
-  setSteps(pA.tracks[2], [2, 7, 10, 13], [69, 72, 67, 64], [0.72, 0.66, 0.78, 0.68], 85); // FM Bell
+  setSteps(pA.tracks[2], [2, 7, 10, 13], [69, 72, 67, 64], [0.72, 0.66, 0.78, 0.68], 85); // Keys
   // Pad chords (Am7 -> Gmaj)
   pA.tracks[3][0] = createStep(true, 57, 0.62, 100, 1, null, [57, 60, 64, 67]);
   pA.tracks[3][8] = createStep(true, 55, 0.58, 100, 1, null, [55, 59, 62, 67]);
-  setSteps(pA.tracks[5], [1, 5, 9, 13], [60, 64, 67, 72], [0.56, 0.62, 0.58, 0.66], 82); // Pluck
 
   // Pattern B — variation
   const pB = patterns[1];
@@ -267,7 +271,6 @@ export function createDemoProject() {
   setSteps(pB.tracks[1], [0, 2, 6, 8, 11, 14], [45, 48, 50, 43, 48, 45], 0.84);
   setSteps(pB.tracks[2], [0, 5, 9, 12, 14], [64, 67, 72, 69, 67], 0.72, 88);
   setSteps(pB.tracks[3], [0, 6, 12], [57, 60, 55], 0.64);
-  setSteps(pB.tracks[4], [2, 6, 10, 14], [72, 71, 69, 67], 0.62, 80);
 
   return {
     version: 2,
