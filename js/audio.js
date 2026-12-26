@@ -260,7 +260,8 @@ export class AudioEngine {
     this.perfGate.connect(this.perfDry);
     this.perfDry.connect(this.compressor);
 
-    // Real-time buffer FX node: Tape Stop, Beat Repeat, Reverse, Bitcrush
+    // Real-time buffer FX node: prefer off-main-thread AudioWorklet, fallback to ScriptProcessorNode
+    this.perfWorklet = null;
     if (typeof this.ctx.createScriptProcessor === 'function') {
       this.perfProc = this.ctx.createScriptProcessor(2048, 2, 2);
       this.perfProc.onaudioprocess = (ev) => this._processBufferFx(ev);
@@ -268,6 +269,7 @@ export class AudioEngine {
       this.perfProc.connect(this.perfWet);
       this.perfWet.connect(this.compressor);
     }
+    this._initFxWorklet();
 
     this.compressor.connect(this.analyser);
     this.analyser.connect(this.masterGain);
@@ -357,6 +359,30 @@ export class AudioEngine {
     return tail;
   }
 
+  async _initFxWorklet() {
+    if (!this.ctx || !this.ctx.audioWorklet || typeof AudioWorkletNode !== 'function') return;
+    try {
+      await this.ctx.audioWorklet.addModule('./js/fx-worklet.js');
+      const node = new AudioWorkletNode(this.ctx, 'stepbox-fx-processor', {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [2]
+      });
+      if (this.perfProc) {
+        try { this.perfGate.disconnect(this.perfProc); } catch (_) {}
+        try { this.perfProc.disconnect(this.perfWet); } catch (_) {}
+        this.perfProc.onaudioprocess = null;
+        this.perfProc = null;
+      }
+      this.perfGate.connect(node);
+      node.connect(this.perfWet);
+      this.perfWet.connect(this.compressor);
+      this.perfWorklet = node;
+    } catch (_) {
+      // Keep ScriptProcessorNode fallback when AudioWorklet cannot load
+    }
+  }
+
   _syncPerfProcBypass() {
     if (!this.ctx || !this.perfDry || !this.perfWet) return;
     const active = Boolean(this.tapeActive || this.repeatActive || this.reverseActive || this.crushActive);
@@ -407,6 +433,9 @@ export class AudioEngine {
       this._syncGateTimers();
     } else if (key === 'vinyl' || key === 'revThrow' || key === 'dlyThrow') {
       this.updateFx(this.fxState, this.currentBpm);
+    }
+    if (this.perfWorklet && ['tapestop', 'stutter', 'reverse', 'crush'].includes(key)) {
+      this.perfWorklet.port.postMessage({ type: 'set', key, active: Boolean(active), bpm: this.currentBpm });
     }
     this._syncPerfProcBypass();
   }

@@ -101,6 +101,11 @@ import {
   resetSongPlayhead,
   updateSongPlayhead
 } from './ui-song.js';
+import {
+  initKeysUI,
+  renderStrumPad,
+  stopAutoStrum
+} from './ui-keys.js';
 
 function buildChordNotesForMode(rootNote, modeId) {
   return buildChordNotesCore(state.scale, rootNote, modeId);
@@ -141,7 +146,6 @@ let seqChordMode = 'single';
 let keysSplitChord = false;
 let keysStrumMode = false;
 let keysOptsOpen = false;
-let strumDegreeIdx = 0;
 let drumViewMode = window.innerWidth < 720 ? 'pads' : 'matrix';
 let vocalViewMode = 'rec'; // 'rec' (timeline recorder) | 'seq' (sampler step sequencer)
 const liveArpHeld = new Set();
@@ -1777,144 +1781,11 @@ function getKeysChordNotes(rootNote, rowOctave = null) {
   return buildChordNotesForMode(rootNote, mode);
 }
 
-function getStrumChordNotes(degIdx = strumDegreeIdx) {
-  const { root, type } = state.scale || { root: 0, type: 'minor' };
-  const ivs = SCALES[type]?.intervals || SCALES.minor.intervals;
-  const baseOct = Math.max(2, Math.min(4, lowerOctave || 3));
-  const deg = ((degIdx % ivs.length) + ivs.length) % ivs.length;
-  const noteAt = (d) => {
-    const octAdd = Math.floor(d / ivs.length);
-    return Math.max(24, Math.min(96, (baseOct + octAdd) * 12 + root + ivs[d % ivs.length]));
-  };
-  // 6-string voicing spanning root, 5th, octave, 3rd, 5th, octave+3rd
-  const triad = [noteAt(deg), noteAt(deg + 2), noteAt(deg + 4)];
-  return [
-    triad[0],
-    triad[2],
-    triad[0] + 12,
-    triad[1] + 12,
-    triad[2] + 12,
-    triad[0] + 24
-  ].map((n) => Math.max(24, Math.min(96, n)));
-}
-
-function renderStrumPad() {
-  const chordBar = $('strum-chord-bar');
-  const stringsEl = $('strum-strings');
-  if (!chordBar || !stringsEl) return;
-
-  const { root, type } = state.scale || { root: 0, type: 'minor' };
-  const ivs = SCALES[type]?.intervals || SCALES.minor.intervals;
-  const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
-  const degCount = Math.min(7, ivs.length);
-  if (strumDegreeIdx >= degCount) strumDegreeIdx = 0;
-
-  chordBar.innerHTML = '';
-  for (let d = 0; d < degCount; d++) {
-    const notePc = (root + ivs[d]) % 12;
-    const thirdPc = (root + ivs[(d + 2) % ivs.length]) % 12;
-    const thirdDist = (thirdPc - notePc + 12) % 12;
-    const qual = thirdDist === 3 ? 'm' : thirdDist === 4 ? '' : '°';
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `strum-chord-btn ${d === strumDegreeIdx ? 'active' : ''}`;
-    btn.textContent = `${roman[d] || d + 1} ${NOTE_NAMES[notePc]}${qual}`;
-    btn.addEventListener('click', () => {
-      strumDegreeIdx = d;
-      haptic(6);
-      renderStrumPad();
-    });
-    chordBar.appendChild(btn);
-  }
-
-  const notes = getStrumChordNotes(strumDegreeIdx);
-  stringsEl.innerHTML = '';
-  const weights = [3.6, 3.0, 2.5, 2.0, 1.6, 1.3];
-  const strEls = [];
-
-  notes.forEach((n, idx) => {
-    const el = document.createElement('div');
-    el.className = 'strum-string';
-    el.dataset.note = String(n);
-    el.dataset.strIdx = String(idx);
-    el.style.setProperty('--sw', `${weights[idx] || 2}px`);
-    el.innerHTML = `<span class="strum-str-note">${idx + 1} · ${midiToName(n)}</span><span class="strum-str-note">${midiToName(n)}</span>`;
-    stringsEl.appendChild(el);
-    strEls.push(el);
-  });
-
-  const pluckString = (el, vel = 0.84) => {
-    const note = Number(el.dataset.note);
-    const track = getSelectedTrack();
-    if (!track || track.isDrum) return;
-    audio.unlock();
-    const sharedTs = performance.now();
-    audio.trigger(track, note, vel, audio.ctx ? audio.ctx.currentTime + 0.002 : null, 0.55);
-    if (midi.enabled && track.midiEnabled) {
-      midi.sendNote(track.midiChannel, note + (track.tune || 0), vel, 420, sharedTs);
-    }
-    el.classList.add('plucked');
-    window.setTimeout(() => el.classList.remove('plucked'), 140);
-    haptic(5);
-
-    if (isRecording) {
-      const ptnLen = getCurrentPattern().length || 16;
-      const snapped = sequencer.isPlaying ? sequencer.getNearestStep(ptnLen) : -1;
-      const targetStep = snapped >= 0 ? snapped : selectedStepIdx;
-      const recKey = `${state.currentPattern}:${track.id}:${targetStep}`;
-      const nowMs = performance.now();
-      const existing = getCurrentPattern().tracks[track.id][targetStep];
-      const shouldMerge = existing?.active && recKey === lastLiveRecKey && (nowMs - lastLiveRecTime) <= 320;
-      pushUndo();
-      let mergedNotes = [note];
-      if (shouldMerge) {
-        mergedNotes = [...new Set([...getStepNotes(existing, note), note])].sort((a, b) => a - b);
-      }
-      const stepObj = createStep(true, mergedNotes[0], vel, 100);
-      if (mergedNotes.length > 1) stepObj.notes = mergedNotes;
-      getCurrentPattern().tracks[track.id][targetStep] = stepObj;
-      lastLiveRecKey = recKey;
-      lastLiveRecTime = nowMs;
-      selectedStepIdx = targetStep;
-      scheduleSave();
-      renderSeqView();
-      renderPatternBar();
-    }
-  };
-
-  const activeStrByPtr = new Map();
-  stringsEl.onpointerdown = (e) => {
-    e.preventDefault();
-    stringsEl.setPointerCapture?.(e.pointerId);
-    const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('.strum-string');
-    if (hit && stringsEl.contains(hit)) {
-      activeStrByPtr.set(e.pointerId, hit);
-      pluckString(hit, 0.86);
-    } else {
-      activeStrByPtr.set(e.pointerId, null);
-    }
-  };
-  stringsEl.onpointermove = (e) => {
-    if (!activeStrByPtr.has(e.pointerId)) return;
-    const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('.strum-string');
-    if (hit && stringsEl.contains(hit) && hit !== activeStrByPtr.get(e.pointerId)) {
-      activeStrByPtr.set(e.pointerId, hit);
-      const speed = Math.min(1, 0.62 + Math.abs(e.movementY || 0) * 0.025);
-      pluckString(hit, speed);
-    }
-  };
-  const endStrum = (e) => {
-    activeStrByPtr.delete(e.pointerId);
-    if (stringsEl.hasPointerCapture?.(e.pointerId)) stringsEl.releasePointerCapture(e.pointerId);
-  };
-  stringsEl.onpointerup = endStrum;
-  stringsEl.onpointercancel = endStrum;
-}
-
 function syncKeysModeForTrack() {
   const track = getSelectedTrack();
   const isDrum = Boolean(track.isDrum);
   const showStrum = !isDrum && keysStrumMode;
+  if (!showStrum) stopAutoStrum();
   if ($('keys-title')) $('keys-title').textContent = isDrum ? '6 PADS' : (showStrum ? 'STRUM' : 'DUAL KEYS');
   if ($('dual-keys-wrap')) $('dual-keys-wrap').classList.toggle('hidden', isDrum || showStrum);
   if ($('strum-wrap')) $('strum-wrap').classList.toggle('hidden', !showStrum);
@@ -2404,6 +2275,7 @@ function switchView(view) {
     else renderSynthView();
   }
   if (view === 'keys') { renderScaleControls(); syncKeysModeForTrack(); }
+  else stopAutoStrum();
   if (view === 'song') renderSongTimeline();
   if (view === 'fx') renderFxView();
   if (view === 'mix') renderMixer();
@@ -3818,6 +3690,7 @@ function bindEvents() {
     scaleGlowEnabled = !scaleGlowEnabled;
     $('btn-scale-glow').classList.toggle('active', scaleGlowEnabled);
     renderKeyboard();
+    if (keysStrumMode) renderStrumPad();
     if (currentView === 'seq') renderStepEditor();
   });
   if ($('btn-piano-arp')) {
@@ -3890,6 +3763,7 @@ function bindEvents() {
     scheduleSave();
     renderScaleControls();
     renderKeyboard();
+    if (keysStrumMode) renderStrumPad();
     if (currentView === 'seq') renderStepEditor();
   };
   $('scale-root').addEventListener('change', (e) => {
@@ -4364,6 +4238,27 @@ initMixerUI({
   midi,
   scheduleSave,
   renderTrackList
+});
+initKeysUI({
+  state,
+  audio,
+  midi,
+  sequencer,
+  scheduleSave,
+  pushUndo,
+  renderSeqView,
+  renderPatternBar,
+  getSelectedTrack,
+  getCurrentPattern,
+  getLowerOctave: () => lowerOctave,
+  isRecording: () => isRecording,
+  getSelectedStepIdx: () => selectedStepIdx,
+  getLiveRecState: () => ({ key: lastLiveRecKey, time: lastLiveRecTime }),
+  setLiveRecState: (key, time, stepIdx) => {
+    lastLiveRecKey = key;
+    lastLiveRecTime = time;
+    selectedStepIdx = stepIdx;
+  }
 });
 
 renderAll();

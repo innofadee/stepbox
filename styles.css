@@ -5091,3 +5091,27 @@ select.compact-select {
   flex: 1;
   max-width: none;
 }
+
+.strum-chord-bar {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+.strum-auto-btn {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  color: var(--accent);
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .skiff-deck {
+    padding: 4px 8px;
+    gap: 4px;
+  }
+  .skiff-deck .oled-bezel canvas {
+    height: 62px;
+    max-height: 62px;
+  }
+  .skiff-deck .knob-dial {
+    width: 26px;
+    height: 26px;
+  }
+}
