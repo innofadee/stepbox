@@ -1895,6 +1895,7 @@ function openPresetPickerModal() {
           applySynthPreset(track, p.id);
           scheduleSave();
           syncTrackAccent();
+          renderTrackList();
           renderSynthView();
           renderSkiffKnobs();
           playLiveNote(track, p.note, 0.85, false);
@@ -2349,9 +2350,17 @@ function bindEvents() {
     const dotEl = $('app-select-dot');
     if (!bodyEl || !dotEl) return;
     const rect = bodyEl.getBoundingClientRect();
-    // Relative mapping from modal center so selects at top/bottom edge still reach every option!
-    const x = Math.max(8, Math.min(rect.width - 8, rect.width * 0.5 + (clientX - st.startX) * 1.45));
-    const y = Math.max(8, Math.min(rect.height - 8, rect.height * 0.5 + (clientY - st.startY) * 1.45));
+    // Adaptive asymmetric scaling so selects near ANY screen edge still reach 100% of modal options
+    const dx = clientX - st.startX;
+    const dy = clientY - st.startY;
+    const gainLeft = Math.max(1.5, (rect.width * 0.5) / Math.max(24, st.startX - 4));
+    const gainRight = Math.max(1.5, (rect.width * 0.5) / Math.max(24, window.innerWidth - st.startX - 4));
+    const gainUp = Math.max(1.5, (rect.height * 0.5) / Math.max(24, st.startY - 4));
+    const gainDown = Math.max(1.5, (rect.height * 0.5) / Math.max(24, window.innerHeight - st.startY - 4));
+    const mappedX = rect.width * 0.5 + dx * (dx < 0 ? gainLeft : gainRight);
+    const mappedY = rect.height * 0.5 + dy * (dy < 0 ? gainUp : gainDown);
+    const x = Math.max(8, Math.min(rect.width - 8, mappedX));
+    const y = Math.max(8, Math.min(rect.height - 8, mappedY));
     dotEl.style.left = `${Math.round(x)}px`;
     dotEl.style.top = `${Math.round(y)}px`;
     dotEl.classList.remove('hidden');

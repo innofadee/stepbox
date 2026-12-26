@@ -20,7 +20,7 @@ export const PERF_FX_DEFS = [
   { key: 'crush', name: 'BITCRUSH', desc: 'Lo-fi sample-rate grit', color: '#f97316', xy: false }
 ];
 
-export function openFxXyModal(def) {
+export function openFxXyModal(def, startCentered = false) {
   const modal = $('fx-xy-modal');
   const pad = $('fx-xy-modal-pad');
   const dot = $('fx-xy-modal-dot');
@@ -149,7 +149,9 @@ export function openFxXyModal(def) {
   if (ly) ly.textContent = spec.ly;
   pad.style.setProperty('--accent', def.color);
 
-  const [initX, initY] = spec.get().map((v) => clamp(v, 0, 1));
+  const [initX, initY] = startCentered
+    ? [0.5, 0.5]
+    : spec.get().map((v) => clamp(v, 0, 1));
   const placeDot = (x, y) => {
     if (dot) {
       dot.style.left = `${Math.round(x * 100)}%`;
@@ -257,22 +259,26 @@ export function renderFxView() {
             openedModal = true;
             dragging = false;
             _ctx.haptic(18);
-            openFxXyModal(def);
+            openFxXyModal(def, true);
           }, 380);
         }
       };
       const move = (e) => {
         if (!def.xy) return;
         if (openedModal) {
-          // Track the SAME finger seamlessly on the pop-up XY visual overlay
+          // Track the SAME finger seamlessly from pad CENTER with edge-adaptive amplification
           const padEl = $('fx-xy-modal-pad');
           const dotEl = $('fx-xy-modal-dot');
           const readoutEl = $('fx-xy-modal-readout');
-          const dx = (e.clientX - startX) / 140;
-          const dy = (startY - e.clientY) / 140;
           const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-          const vx = clamp(0.5 + dx * 0.5, 0, 1);
-          const vy = clamp(0.5 + dy * 0.5, 0, 1);
+          const dxPx = e.clientX - startX;
+          const dyPx = startY - e.clientY;
+          const spanLeft = Math.max(24, Math.min(95, startX - 6));
+          const spanRight = Math.max(24, Math.min(95, window.innerWidth - startX - 6));
+          const spanUp = Math.max(24, Math.min(95, startY - 6));
+          const spanDown = Math.max(24, Math.min(95, window.innerHeight - startY - 6));
+          const vx = clamp(0.5 + (dxPx < 0 ? dxPx / spanLeft : dxPx / spanRight) * 0.5, 0, 1);
+          const vy = clamp(0.5 + (dyPx < 0 ? dyPx / spanDown : dyPx / spanUp) * 0.5, 0, 1);
           if (dotEl) {
             dotEl.style.left = `${Math.round(vx * 100)}%`;
             dotEl.style.top = `${Math.round((1 - vy) * 100)}%`;

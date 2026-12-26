@@ -5,9 +5,23 @@ let _ctx = null;
 let strumDegreeIdx = 0;
 let strumFlipped = true; // true = high string on top, low bass string on bottom (standard TAB view)
 let autoStrumTimer = null;
-let autoStrumDir = 1;
+let autoStrumTick = 0;
 let autoStrumOn = false;
+let autoStrumPatternId = 'd-du';
 const FRET_OFFSETS = [0, 1, 2, 3]; // 4 fret columns: OPEN, +1, +2, +3 semitones
+
+// Standard guitar open tuning: E2 A2 D3 G3 B3 E4
+const GUITAR_OPEN = [40, 45, 50, 55, 59, 64];
+const STRING_NAMES = ['E', 'A', 'D', 'G', 'B', 'e'];
+
+// 8th-note strum patterns: 'D' downstrum, 'U' upstrum, 'p0'..'p5' pick string, null = rest
+const STRUM_PATTERNS = [
+  { id: 'd-u', label: 'D / U', steps: ['D', null, 'U', null] },
+  { id: 'd-du', label: 'D-DU', steps: ['D', null, 'D', 'U', null, 'U', 'D', 'U'] },
+  { id: 'pop', label: 'POP', steps: ['D', null, 'D', 'U', null, 'U', 'D', null] },
+  { id: 'ballad', label: 'BALLAD', steps: ['D', null, null, 'U', null, 'U', 'D', 'U'] },
+  { id: 'arp', label: 'PICK', steps: ['p0', 'p2', 'p3', 'p5', 'p4', 'p3', 'p2', 'p3'] }
+];
 
 export function initKeysUI(ctx) {
   _ctx = ctx;
@@ -15,27 +29,23 @@ export function initKeysUI(ctx) {
 
 export function stopAutoStrum() {
   autoStrumOn = false;
+  autoStrumTick = 0;
   if (autoStrumTimer !== null) {
     window.clearInterval(autoStrumTimer);
     autoStrumTimer = null;
   }
 }
 
-// Standard guitar open tuning: E2 A2 D3 G3 B3 E4
-const GUITAR_OPEN = [40, 45, 50, 55, 59, 64];
-
-// Build authentic guitar chord voicing (6 strings max, omitted bass strings skipped)
-function buildGuitarVoicing(rootPc, qual = '') {
+// Always returns exactly 6 entries (null = muted string X) so the fretboard never jumps height!
+function buildGuitarVoicing6(rootPc, qual = '') {
   const pc = ((rootPc % 12) + 12) % 12;
   const openMap = {
-    // Major open shapes (frets relative to open tuning, -1 = muted)
     '0:':  [-1, 3, 2, 0, 1, 0], // C
     '2:':  [-1, -1, 0, 2, 3, 2], // D
     '4:':  [0, 2, 2, 1, 0, 0], // E
     '5:':  [1, 3, 3, 2, 1, 1], // F
     '7:':  [3, 2, 0, 0, 0, 3], // G
     '9:':  [-1, 0, 2, 2, 2, 0], // A
-    // Minor open shapes
     '2:m': [-1, -1, 0, 2, 3, 1], // Dm
     '4:m': [0, 2, 2, 0, 0, 0], // Em
     '9:m': [-1, 0, 2, 2, 1, 0] // Am
@@ -43,27 +53,23 @@ function buildGuitarVoicing(rootPc, qual = '') {
 
   const exact = openMap[`${pc}:${qual}`];
   if (exact) {
-    return exact
-      .map((fret, sIdx) => (fret < 0 ? null : GUITAR_OPEN[sIdx] + fret))
-      .filter((n) => n !== null);
+    return exact.map((fret, sIdx) => (fret < 0 ? null : GUITAR_OPEN[sIdx] + fret));
   }
 
-  // Fallback to nearest classic E-shape or A-shape barre chord (fret 0..7)
-  const eOff = ((pc - 4) % 12 + 12) % 12; // root on 6th string (E)
-  const aOff = ((pc - 9) % 12 + 12) % 12; // root on 5th string (A)
+  const eOff = ((pc - 4) % 12 + 12) % 12;
+  const aOff = ((pc - 9) % 12 + 12) % 12;
   if (qual === '°') {
-    const base = [45, 51, 56, 59]; // A dim-like compact 4-string voicing
     const off = aOff <= 6 ? aOff : aOff - 12;
-    return base.map((n) => Math.max(36, Math.min(84, n + off)));
+    return [null, 45 + off, 51 + off, 56 + off, 59 + off, null].map((n) =>
+      n === null ? null : Math.max(36, Math.min(84, n))
+    );
   }
   const useE = eOff <= aOff && eOff <= 7;
   const off = useE ? eOff : aOff;
   const shape = useE
     ? (qual === 'm' ? [0, 2, 2, 0, 0, 0] : [0, 2, 2, 1, 0, 0])
     : (qual === 'm' ? [-1, 0, 2, 2, 1, 0] : [-1, 0, 2, 2, 2, 0]);
-  return shape
-    .map((fret, sIdx) => (fret < 0 ? null : GUITAR_OPEN[sIdx] + fret + off))
-    .filter((n) => n !== null);
+  return shape.map((fret, sIdx) => (fret < 0 ? null : GUITAR_OPEN[sIdx] + fret + off));
 }
 
 export function getStrumChordInfo(degIdx = strumDegreeIdx) {
@@ -81,7 +87,7 @@ export function getStrumChordInfo(degIdx = strumDegreeIdx) {
   return {
     label: `${roman[deg] || deg + 1} ${NOTE_NAMES[notePc]}${qual}`,
     shortLabel: `${NOTE_NAMES[notePc]}${qual}`,
-    notes: buildGuitarVoicing(notePc, qual)
+    notes: buildGuitarVoicing6(notePc, qual)
   };
 }
 
@@ -97,6 +103,8 @@ export function renderStrumPad() {
   if (strumDegreeIdx >= degCount) strumDegreeIdx = 0;
 
   chordBar.innerHTML = '';
+  const degRow = document.createElement('div');
+  degRow.className = 'strum-deg-row';
   for (let d = 0; d < degCount; d++) {
     const info = getStrumChordInfo(d);
     const btn = document.createElement('button');
@@ -109,12 +117,73 @@ export function renderStrumPad() {
       renderStrumPad();
       _ctx.audio.noteEvent(_ctx.getSelectedTrack().id, `STRM ${info.shortLabel}`);
     });
-    chordBar.appendChild(btn);
+    degRow.appendChild(btn);
   }
+  chordBar.appendChild(degRow);
+
+  const ctrlRow = document.createElement('div');
+  ctrlRow.className = 'strum-ctrl-row';
+
+  const patSel = document.createElement('select');
+  patSel.className = 'compact-select';
+  patSel.setAttribute('aria-label', 'Auto strum pattern');
+  STRUM_PATTERNS.forEach((p) => {
+    const opt = document.createElement('option');
+    opt.value = p.id;
+    opt.textContent = p.label;
+    if (p.id === autoStrumPatternId) opt.selected = true;
+    patSel.appendChild(opt);
+  });
+  patSel.addEventListener('change', (e) => {
+    autoStrumPatternId = e.target.value;
+    autoStrumTick = 0;
+  });
+  ctrlRow.appendChild(patSel);
+
+  const autoBtn = document.createElement('button');
+  autoBtn.type = 'button';
+  autoBtn.className = `btn-chip strum-auto-btn ${autoStrumOn ? 'active' : ''}`;
+  autoBtn.textContent = autoStrumOn ? '■ STOP AUTO' : '↻ AUTO STRUM';
+  autoBtn.title = 'Toggle BPM-synced automatic chord strumming pattern';
+  autoBtn.addEventListener('click', () => {
+    if (autoStrumOn) {
+      stopAutoStrum();
+    } else {
+      autoStrumOn = true;
+      autoStrumTick = 0;
+      const fireTick = () => {
+        if (!autoStrumOn) return;
+        const pat = STRUM_PATTERNS.find((p) => p.id === autoStrumPatternId) || STRUM_PATTERNS[0];
+        const act = pat.steps[autoStrumTick % pat.steps.length];
+        autoStrumTick++;
+        if (!act) return;
+        const openCells = Array.from(stringsEl.querySelectorAll('.strum-fret-cell[data-fret="0"]:not(.is-muted)'));
+        if (!openCells.length) return;
+        if (act === 'D' || act === 'U') {
+          const byPitch = [...openCells].sort((a, b) => Number(a.dataset.strIdx) - Number(b.dataset.strIdx));
+          const ordered = act === 'D' ? byPitch : byPitch.reverse();
+          const sharedMidiTs = performance.now();
+          ordered.forEach((cEl, i) => {
+            const vel = act === 'D' ? 0.72 + (i === 0 ? 0.14 : 0) : 0.64;
+            window.setTimeout(() => pluckCell(cEl, vel, sharedMidiTs + i * 16), i * 16);
+          });
+        } else if (act.startsWith('p')) {
+          const targetIdx = Number(act.slice(1));
+          const match = openCells.find((c) => Number(c.dataset.strIdx) === targetIdx) || openCells[targetIdx % openCells.length];
+          if (match) pluckCell(match, 0.78);
+        }
+      };
+      fireTick();
+      const eighthMs = Math.max(95, (60000 / Math.max(40, _ctx.state.bpm || 118)) * 0.5);
+      autoStrumTimer = window.setInterval(fireTick, eighthMs);
+    }
+    renderStrumPad();
+  });
+  ctrlRow.appendChild(autoBtn);
 
   const flipBtn = document.createElement('button');
   flipBtn.type = 'button';
-  flipBtn.className = 'strum-chord-btn strum-flip-btn';
+  flipBtn.className = 'btn-chip strum-flip-btn';
   flipBtn.textContent = strumFlipped ? '⇅ HI↑' : '⇅ LO↑';
   flipBtn.title = 'Flip string order (High-on-top TAB view vs Low-on-top)';
   flipBtn.addEventListener('click', () => {
@@ -122,46 +191,14 @@ export function renderStrumPad() {
     haptic(6);
     renderStrumPad();
   });
-  chordBar.appendChild(flipBtn);
+  ctrlRow.appendChild(flipBtn);
 
-  const autoBtn = document.createElement('button');
-  autoBtn.type = 'button';
-  autoBtn.className = `strum-chord-btn strum-auto-btn ${autoStrumOn ? 'active' : ''}`;
-  autoBtn.textContent = autoStrumOn ? '■' : '↻';
-  autoBtn.title = 'Toggle BPM-synced automatic chord strumming (open fret)';
-  autoBtn.addEventListener('click', () => {
-    if (autoStrumOn) {
-      stopAutoStrum();
-    } else {
-      autoStrumOn = true;
-      autoStrumDir = 1;
-      const fireAutoStrum = () => {
-        if (!autoStrumOn) return;
-        const curCells = Array.from(stringsEl.querySelectorAll('.strum-fret-cell[data-fret="0"]'));
-        if (!curCells.length) return;
-        // Always strum low->high on downbeat, high->low on return
-        const ordered = strumFlipped
-          ? (autoStrumDir > 0 ? [...curCells].reverse() : curCells)
-          : (autoStrumDir > 0 ? curCells : [...curCells].reverse());
-        const sharedMidiTs = performance.now();
-        ordered.forEach((cEl, i) => {
-          window.setTimeout(() => pluckCell(cEl, 0.72 + (i === 0 ? 0.14 : 0), sharedMidiTs + i * 18), i * 18);
-        });
-        autoStrumDir *= -1;
-      };
-      fireAutoStrum();
-      const beatMs = Math.max(180, (60000 / Math.max(40, _ctx.state.bpm || 118)));
-      autoStrumTimer = window.setInterval(fireAutoStrum, beatMs);
-    }
-    renderStrumPad();
-  });
-  chordBar.appendChild(autoBtn);
+  chordBar.appendChild(ctrlRow);
 
   const curInfo = getStrumChordInfo(strumDegreeIdx);
   stringsEl.innerHTML = '';
   const weights = [3.6, 3.0, 2.5, 2.0, 1.6, 1.3];
 
-  // Fret header row (OPEN, F1, F2, F3)
   const headRow = document.createElement('div');
   headRow.className = 'strum-fret-head';
   FRET_OFFSETS.forEach((off, fi) => {
@@ -172,24 +209,27 @@ export function renderStrumPad() {
   });
   stringsEl.appendChild(headRow);
 
-  const indices = strumFlipped
-    ? curInfo.notes.map((_, i) => i).reverse()
-    : curInfo.notes.map((_, i) => i);
+  const indices = strumFlipped ? [5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5];
   indices.forEach((strIdx) => {
     const baseNote = curInfo.notes[strIdx];
+    const isMuted = baseNote === null;
     const row = document.createElement('div');
-    row.className = 'strum-string';
+    row.className = `strum-string ${isMuted ? 'is-muted' : ''}`;
     row.dataset.strIdx = String(strIdx);
     row.style.setProperty('--sw', `${weights[strIdx] || 2}px`);
 
     FRET_OFFSETS.forEach((off, fi) => {
-      const n = Math.max(24, Math.min(96, baseNote + off));
       const cell = document.createElement('div');
-      cell.className = `strum-fret-cell ${fi === 0 ? 'is-open' : ''}`;
-      cell.dataset.note = String(n);
+      cell.className = `strum-fret-cell ${fi === 0 ? 'is-open' : ''} ${isMuted ? 'is-muted' : ''}`;
       cell.dataset.strIdx = String(strIdx);
       cell.dataset.fret = String(off);
-      cell.innerHTML = `<span class="strum-str-note">${midiToName(n)}</span>`;
+      if (isMuted) {
+        cell.innerHTML = fi === 0 ? `<span class="strum-str-note muted">${STRING_NAMES[strIdx]} ✕</span>` : '';
+      } else {
+        const n = Math.max(24, Math.min(96, baseNote + off));
+        cell.dataset.note = String(n);
+        cell.innerHTML = `<span class="strum-str-note">${fi === 0 ? `${STRING_NAMES[strIdx]} · ` : ''}${midiToName(n)}</span>`;
+      }
       row.appendChild(cell);
     });
 
@@ -197,7 +237,9 @@ export function renderStrumPad() {
   });
 
   const pluckCell = (cellEl, vel = 0.84, tsOverride = null) => {
+    if (!cellEl || cellEl.classList.contains('is-muted')) return;
     const note = Number(cellEl.dataset.note);
+    if (!Number.isFinite(note)) return;
     const fret = Number(cellEl.dataset.fret) || 0;
     const track = _ctx.getSelectedTrack();
     if (!track || track.isDrum) return;
@@ -235,7 +277,6 @@ export function renderStrumPad() {
         mergedNotes = [...new Set([...prevNotes, note])].sort((a, b) => a - b);
         const dt = Math.max(8, Math.min(45, Math.round((nowMs - recState.time) / Math.max(1, mergedNotes.length - prevNotes.length))));
         strumMs = existing.strumMs ? Math.round((existing.strumMs + dt) / 2) : dt;
-        // Infer swipe direction: if newest note is higher than previous average -> downstrum (+1), else upstrum (-1)
         const prevAvg = prevNotes.reduce((a, b) => a + b, 0) / prevNotes.length;
         strumDir = note >= prevAvg ? 1 : -1;
       }
@@ -259,7 +300,7 @@ export function renderStrumPad() {
   stringsEl.onpointerdown = (e) => {
     e.preventDefault();
     stringsEl.setPointerCapture?.(e.pointerId);
-    const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('.strum-fret-cell');
+    const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('.strum-fret-cell:not(.is-muted)');
     if (hit && stringsEl.contains(hit)) {
       activeCellByPtr.set(e.pointerId, hit);
       pluckCell(hit, 0.86);
@@ -269,7 +310,7 @@ export function renderStrumPad() {
   };
   stringsEl.onpointermove = (e) => {
     if (!activeCellByPtr.has(e.pointerId)) return;
-    const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('.strum-fret-cell');
+    const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('.strum-fret-cell:not(.is-muted)');
     if (hit && stringsEl.contains(hit) && hit !== activeCellByPtr.get(e.pointerId)) {
       activeCellByPtr.set(e.pointerId, hit);
       const speed = Math.min(1, 0.62 + (Math.abs(e.movementY || 0) + Math.abs(e.movementX || 0)) * 0.02);

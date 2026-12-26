@@ -267,7 +267,16 @@ export const SYNTH_PRESETS = [
   { id: 'bass-deephouse', cat: 'bass', engine: 'bass', name: 'Deep House', note: 36, tune: 0, decay: 0.32, filter: 0.34, drive: 0.28, reverb: 0.06, delay: 0.08, level: 0.86 },
   { id: 'bass-funk', cat: 'bass', engine: 'bass', name: 'Synth Funk', note: 40, tune: 0, decay: 0.24, filter: 0.62, drive: 0.5, reverb: 0.06, delay: 0.1, level: 0.82 },
   { id: 'bass-garage', cat: 'bass', engine: 'fm', name: 'Garage Wobble', note: 35, tune: 0, decay: 0.52, filter: 0.44, drive: 0.62, reverb: 0.1, delay: 0.14, level: 0.82 },
-  { id: 'bass-fretless', cat: 'bass', engine: 'bass', name: 'Warm Fretless', note: 38, tune: 0, decay: 0.64, filter: 0.3, drive: 0.18, reverb: 0.14, delay: 0.06, level: 0.84 }
+  { id: 'bass-fretless', cat: 'bass', engine: 'bass', name: 'Warm Fretless', note: 38, tune: 0, decay: 0.64, filter: 0.3, drive: 0.18, reverb: 0.14, delay: 0.06, level: 0.84 },
+
+  // GUITAR PACK (+7)
+  { id: 'gtr-nylon', cat: 'pluck', engine: 'pluck', name: 'Nylon Guitar', note: 52, tune: 0, decay: 0.56, filter: 0.54, drive: 0.14, reverb: 0.34, delay: 0.18, level: 0.74 },
+  { id: 'gtr-steel', cat: 'pluck', engine: 'pluck', name: 'Steel Folk', note: 52, tune: 0, decay: 0.62, filter: 0.84, drive: 0.24, reverb: 0.3, delay: 0.22, level: 0.72 },
+  { id: 'gtr-strat', cat: 'pluck', engine: 'pluck', name: 'Clean Strat', note: 55, tune: 0, decay: 0.5, filter: 0.78, drive: 0.32, reverb: 0.38, delay: 0.3, level: 0.7 },
+  { id: 'gtr-funk', cat: 'pluck', engine: 'pluck', name: 'Funk Mute', note: 55, tune: 0, decay: 0.16, filter: 0.72, drive: 0.42, reverb: 0.2, delay: 0.28, level: 0.74 },
+  { id: 'gtr-jazz', cat: 'lofi', engine: 'lofi', name: 'Jazz Hollow', note: 52, tune: 0, decay: 0.64, filter: 0.34, drive: 0.2, reverb: 0.36, delay: 0.18, level: 0.72 },
+  { id: 'gtr-crunch', cat: 'lead', engine: 'lead', name: 'Crunch GTR', note: 52, tune: 0, decay: 0.42, filter: 0.7, drive: 0.82, reverb: 0.24, delay: 0.26, level: 0.62 },
+  { id: 'gtr-12str', cat: 'pluck', engine: 'pluck', name: '12-String Air', note: 57, tune: 0, decay: 0.68, filter: 0.92, drive: 0.28, reverb: 0.5, delay: 0.38, level: 0.68 }
 ];
 
 export function applyDrumKit(track, kitId) {
@@ -287,6 +296,8 @@ export function applySynthPreset(track, presetId) {
   if (!p) return false;
   track.presetId = p.id;
   track.presetName = p.name;
+  track.name = p.name;
+  track.short = p.name.replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || track.short;
   track.engine = p.engine;
   track.defaultNote = p.note;
   track.tune = p.tune;

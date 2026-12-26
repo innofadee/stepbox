@@ -5093,7 +5093,43 @@ select.compact-select {
 }
 
 .strum-chord-bar {
-  grid-template-columns: repeat(9, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.strum-deg-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.strum-ctrl-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.strum-ctrl-row .compact-select {
+  flex: 1;
+  min-width: 84px;
+}
+
+.strum-string.is-muted::before {
+  opacity: 0.22;
+  border-top: 1px dashed rgba(255, 255, 255, 0.35);
+  background: transparent;
+  box-shadow: none;
+}
+
+.strum-fret-cell.is-muted {
+  cursor: default;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.strum-str-note.muted {
+  color: var(--muted);
+  opacity: 0.6;
 }
 
 .strum-fret-head {
