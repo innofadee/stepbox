@@ -519,14 +519,17 @@
               <h2 id="keys-title" class="panel-title">DUAL KEYS</h2>
               <button id="keys-track-badge" class="track-badge track-badge-btn" type="button" title="Tap to preview and switch sound">T2 BASS ▾</button>
             </div>
-            <div id="scale-controls" class="scale-controls">
-              <select id="scale-root" class="compact-select" aria-label="Root note"></select>
-              <select id="scale-type" class="compact-select" aria-label="Scale"></select>
+            <div id="keys-mode-switch" class="mode-switch">
+              <button id="btn-keys-mode-keys" class="btn-chip active" type="button">KEYS</button>
+              <button id="btn-keys-mode-strum" class="btn-chip" type="button">STRUM</button>
             </div>
           </div>
 
           <div id="piano-toolbar" class="piano-toolbar keys-toolbar-compact">
-            <button id="btn-keys-strum-mode" class="btn-chip" type="button" title="Switch between Piano Keys and 6-string Guitar Strum swipe">STRUM</button>
+            <div id="scale-controls" class="scale-controls">
+              <select id="scale-root" class="compact-select" aria-label="Root note"></select>
+              <select id="scale-type" class="compact-select" aria-label="Scale"></select>
+            </div>
             <button id="btn-keys-oct-lock" class="btn-chip active" type="button" title="Lock vertical scroll on keys so chords don't shift octaves">OCT LOCK</button>
             <select id="keys-chord-select" class="compact-select" aria-label="One-tap chord mode"></select>
             <button id="btn-keys-split-chord" class="btn-chip" type="button" title="Lower keyboard single notes, upper keyboard chords">SPLIT UP</button>

@@ -296,8 +296,12 @@ export async function renderProjectToWavBlob(state, sampleBuffers) {
           }
           return;
         }
-        stepNotes.forEach((n) => {
-          renderOfflineSynth(ctx, busDest, sampleBuffers, lockedTrack, n, (st.velocity ?? 0.85) * polyScale, cursorTime, gateSec);
+        const strumSec = (stepNotes.length > 1 && Number(st.strumMs) > 0)
+          ? Math.max(8, Math.min(50, Number(st.strumMs))) / 1000
+          : 0;
+        const playOrder = (strumSec > 0 && st.strumDir === -1) ? [...stepNotes].reverse() : stepNotes;
+        playOrder.forEach((n, nIdx) => {
+          renderOfflineSynth(ctx, busDest, sampleBuffers, lockedTrack, n, (st.velocity ?? 0.85) * polyScale, cursorTime + nIdx * strumSec, gateSec);
         });
       });
       const isEven = sIdx % 2 === 0;

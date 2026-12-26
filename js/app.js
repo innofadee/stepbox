@@ -1793,10 +1793,9 @@ function syncKeysModeForTrack() {
   if ($('keys-extra-opts')) $('keys-extra-opts').classList.toggle('hidden', isDrum || !keysOptsOpen);
   if ($('scale-controls')) $('scale-controls').classList.toggle('hidden', isDrum);
   if ($('live-pads-wrap')) $('live-pads-wrap').classList.toggle('hidden', !isDrum);
-  if ($('btn-keys-strum-mode')) {
-    $('btn-keys-strum-mode').classList.toggle('active', showStrum);
-    $('btn-keys-strum-mode').textContent = showStrum ? 'KEYS' : 'STRUM';
-  }
+  if ($('keys-mode-switch')) $('keys-mode-switch').classList.toggle('hidden', isDrum);
+  if ($('btn-keys-mode-keys')) $('btn-keys-mode-keys').classList.toggle('active', !showStrum);
+  if ($('btn-keys-mode-strum')) $('btn-keys-mode-strum').classList.toggle('active', showStrum);
   if ($('btn-keys-opts-toggle')) {
     $('btn-keys-opts-toggle').classList.toggle('active', keysOptsOpen);
     $('btn-keys-opts-toggle').textContent = keysOptsOpen ? 'OPTS ▴' : 'OPTS ▾';
@@ -3801,12 +3800,19 @@ function bindEvents() {
       showToast(keysSplitChord ? 'Split: LOWER single · UPPER chord' : 'Split chord OFF');
     });
   }
-  if ($('btn-keys-strum-mode')) {
-    $('btn-keys-strum-mode').addEventListener('click', () => {
-      keysStrumMode = !keysStrumMode;
+  if ($('btn-keys-mode-keys')) {
+    $('btn-keys-mode-keys').addEventListener('click', () => {
+      keysStrumMode = false;
+      haptic(6);
+      syncKeysModeForTrack();
+    });
+  }
+  if ($('btn-keys-mode-strum')) {
+    $('btn-keys-mode-strum').addEventListener('click', () => {
+      keysStrumMode = true;
       haptic(8);
       syncKeysModeForTrack();
-      showToast(keysStrumMode ? 'STRUM mode: swipe strings' : 'KEYS mode');
+      showToast('STRUM mode: swipe strings & frets');
     });
   }
   if ($('btn-keys-opts-toggle')) {

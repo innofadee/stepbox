@@ -210,19 +210,24 @@ export class Sequencer {
       const ratch = Math.max(1, Math.min(4, step.ratchet || 1));
       const subDur = stepDur / ratch;
       const subGateSec = ratch > 1 ? subDur * 0.92 : gateSec;
+      const strumMs = (stepNotes.length > 1 && Number(step.strumMs) > 0)
+        ? Math.max(8, Math.min(50, Number(step.strumMs)))
+        : 0;
+      const strumSec = strumMs / 1000;
+      const playOrder = (strumMs > 0 && step.strumDir === -1) ? [...stepNotes].reverse() : stepNotes;
       for (let r = 0; r < ratch; r++) {
         const subVel = velJitter(r === 0 ? baseVel : baseVel * Math.max(0.5, 0.88 - r * 0.12));
         const subTime = Math.max(this.audio.currentTime, time + r * subDur + jitter());
         const midiFireDelay = Math.max(0, delayMs + r * subDur * 1000);
-        stepNotes.forEach((n) => {
-          this.audio.trigger(lockedTrack, n, subVel * polyScale, subTime, subGateSec);
+        playOrder.forEach((n, nIdx) => {
+          this.audio.trigger(lockedTrack, n, subVel * polyScale, subTime + nIdx * strumSec, subGateSec);
         });
         if (this.midi.enabled && track.midiEnabled) {
           const gateMs = Math.round(subGateSec * 950);
           window.setTimeout(() => {
             const sharedTs = performance.now();
-            stepNotes.forEach((n) => {
-              this.midi.sendNote(track.midiChannel, n + (lockedTrack.tune || 0), subVel, gateMs, sharedTs);
+            playOrder.forEach((n, nIdx) => {
+              this.midi.sendNote(track.midiChannel, n + (lockedTrack.tune || 0), subVel, gateMs, sharedTs + nIdx * strumMs);
             });
           }, midiFireDelay);
         }
