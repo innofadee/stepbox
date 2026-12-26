@@ -102,9 +102,7 @@
         <div class="chain-bar-top">
           <span class="strip-label">SONG</span>
           <div id="chain-slots" class="chain-slots"></div>
-          <button id="btn-open-song-tab" class="btn-chip" type="button" title="Open full SONG arrangement tab">VIEW</button>
-          <button id="btn-chain-add" class="btn-chip" type="button" title="Append current pattern to chain">+ PTN</button>
-          <button id="btn-chain-clr" class="btn-chip btn-danger-soft" type="button" title="Clear pattern chain">CLR</button>
+          <button id="btn-open-song-tab" class="btn-chip" type="button" title="Open full SONG arrangement tab">EDIT SONG</button>
         </div>
       </div>
     </section>
@@ -190,8 +188,8 @@
                         <option value="scale-7th">AUTO 7TH</option>
                       </select>
                       <button id="btn-chord-add-mode" class="btn-chip" type="button" title="Toggle adding/removing notes to build a custom chord">+ CHORD</button>
-                      <button id="btn-step-oct-down" class="btn-chip" type="button">OCT −</button>
-                      <button id="btn-step-oct-up" class="btn-chip" type="button">OCT +</button>
+                      <button id="btn-step-oct-down" class="btn-chip" type="button" title="Shift selected step down 1 octave">STEP −</button>
+                      <button id="btn-step-oct-up" class="btn-chip" type="button" title="Shift selected step up 1 octave">STEP +</button>
                     </div>
                   </div>
                   <div id="step-chord-strip" class="step-chord-strip" aria-label="One-tap chord voicing selector"></div>
@@ -306,8 +304,8 @@
                   <button id="btn-ptn-copy" class="btn-chip" type="button" title="Copy current pattern">COPY</button>
                   <button id="btn-ptn-paste" class="btn-chip" type="button" title="Paste copied pattern here">PASTE</button>
                   <button id="btn-page-copy-next" class="btn-chip hidden" type="button" title="Copy current 16-step page to next page">P1→P2</button>
-                  <button id="btn-track-oct-down" class="btn-chip" type="button" title="Transpose track down 1 octave">OCT −</button>
-                  <button id="btn-track-oct-up" class="btn-chip" type="button" title="Transpose track up 1 octave">OCT +</button>
+                  <button id="btn-track-oct-down" class="btn-chip" type="button" title="Transpose entire track down 1 octave">TRK OCT −</button>
+                  <button id="btn-track-oct-up" class="btn-chip" type="button" title="Transpose entire track up 1 octave">TRK OCT +</button>
                   <button id="btn-seq-rand" class="btn-chip" type="button">RAND</button>
                   <button id="btn-seq-fill" class="btn-chip" type="button">FILL</button>
                   <button id="btn-seq-clear" class="btn-chip btn-danger-soft" type="button">CLR</button>
@@ -349,7 +347,6 @@
                 <span class="strip-label">ENGINE</span>
                 <select id="engine-select" class="compact-select full" aria-label="Sound engine"></select>
               </label>
-              <button id="btn-open-sound-modal" class="btn-chip btn-accent" type="button">BROWSE SOUNDS ▾</button>
             </div>
           </div>
 
@@ -463,6 +460,13 @@
                 <label for="sample-rel">R <span id="sample-rel-val">12%</span></label>
                 <input id="sample-rel" type="range" min="0" max="100" value="12" />
               </div>
+            </div>
+            <div class="sample-eq-panel">
+              <div class="card-head-row" style="margin-bottom:4px;">
+                <span class="strip-label">5-BAND EQ (VOCAL / SAMPLE)</span>
+                <button id="btn-sample-eq-flat" class="btn-chip" type="button" title="Reset this track/sample EQ to flat (0 dB)">FLAT</button>
+              </div>
+              <div id="sample-eq" class="eq-grid" aria-label="5-band Vocal/Sample Equalizer"></div>
             </div>
           </div>
 
@@ -590,7 +594,7 @@
 
           <div class="card">
             <h3 class="sub-title" style="margin:0;">MASTER OUTPUT</h3>
-            <div id="master-controls" class="fx-grid-2"></div>
+            <div id="master-controls" class="fx-grid-1"></div>
           </div>
         </section>
 

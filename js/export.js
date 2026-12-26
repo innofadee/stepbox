@@ -1,4 +1,4 @@
-import { getStepNotes } from './data.js';
+import { EQ_BANDS, getStepNotes } from './data.js';
 import { buildArpNotes } from './sequencer.js';
 import { encodeAudioBufferToWav } from './samples.js';
 
@@ -29,6 +29,25 @@ function routeOffline(ctx, dest, node, gainVal, panVal) {
   }
 }
 
+function connectEqChainOffline(ctx, inputNode, params, time) {
+  if (!params || !ctx) return inputNode;
+  const active = EQ_BANDS.some((band) => Math.abs(Number(params[band.key]) || 0) >= 0.05);
+  if (!active) return inputNode;
+  let tail = inputNode;
+  EQ_BANDS.forEach((band) => {
+    const db = Math.max(-12, Math.min(12, Number(params[band.key]) || 0));
+    if (Math.abs(db) < 0.05) return;
+    const f = ctx.createBiquadFilter();
+    f.type = band.type;
+    f.frequency.setValueAtTime(band.freq, time);
+    f.Q.setValueAtTime(band.q, time);
+    f.gain.setValueAtTime(db, time);
+    tail.connect(f);
+    tail = f;
+  });
+  return tail;
+}
+
 function renderOfflineSample(ctx, dest, buf, p, rootNote, note, vel, t, gateSec, parentGain) {
   const dur = buf.duration || 0.1;
   const sNorm = Math.max(0, Math.min(0.95, typeof p.sampleStart === 'number' ? p.sampleStart : 0));
@@ -57,7 +76,8 @@ function renderOfflineSample(ctx, dest, buf, p, rootNote, note, vel, t, gateSec,
   env.gain.linearRampToValueAtTime(0.9 * gainBoost, t + 0.004);
   env.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.04, playDur));
   src.connect(filter);
-  filter.connect(env);
+  const eqTail = connectEqChainOffline(ctx, filter, p, t);
+  eqTail.connect(env);
   routeOffline(ctx, dest, env, vel * (p.level ?? 0.8) * parentGain, p.pan || 0);
   if (mode === 'loop') {
     src.start(t, offset);
@@ -186,6 +206,7 @@ export async function renderProjectToWavBlob(state, sampleBuffers) {
   const master = ctx.createGain();
   master.gain.value = state.fx?.master ?? 0.84;
   master.connect(ctx.destination);
+  const busDest = master;
   const noiseBuf = createNoise(ctx, 1.0);
   const hasSolo = state.tracks.some((t) => t.solo);
 
@@ -227,14 +248,15 @@ export async function renderProjectToWavBlob(state, sampleBuffers) {
           g.gain.setValueAtTime(Math.max(0, Math.min(2, (tk.volume ?? 1) * (vt.level ?? 0.9))), cursorTime);
           s.connect(hpf);
           hpf.connect(lpf);
-          lpf.connect(g);
+          const eqTail = connectEqChainOffline(ctx, lpf, vt, cursorTime);
+          eqTail.connect(g);
           if (typeof ctx.createStereoPanner === 'function') {
             const pan = ctx.createStereoPanner();
             pan.pan.setValueAtTime(vt.pan || 0, cursorTime);
             g.connect(pan);
-            pan.connect(master);
+            pan.connect(busDest);
           } else {
-            g.connect(master);
+            g.connect(busDest);
           }
           s.start(cursorTime, offsetSec);
           activeVocalEnds.set(tk.id, cursorTime + Math.max(0, b.duration - offsetSec));
@@ -253,7 +275,7 @@ export async function renderProjectToWavBlob(state, sampleBuffers) {
             const ratch = Math.max(1, Math.min(4, st.ratchet || 1));
             const subDur = sixteenth / ratch;
             for (let r = 0; r < ratch; r++) {
-              renderOfflineDrum(ctx, master, noiseBuf, sampleBuffers, track, lIdx, st.velocity ?? 0.85, cursorTime + r * subDur);
+              renderOfflineDrum(ctx, busDest, noiseBuf, sampleBuffers, track, lIdx, st.velocity ?? 0.85, cursorTime + r * subDur);
             }
           });
           return;
@@ -270,12 +292,12 @@ export async function renderProjectToWavBlob(state, sampleBuffers) {
           const count = Math.max(2, Math.min(4, track.arp.rate || 3));
           const subDur = sixteenth / count;
           for (let r = 0; r < count; r++) {
-            renderOfflineSynth(ctx, master, sampleBuffers, lockedTrack, seqNotes[r % seqNotes.length], st.velocity ?? 0.85, cursorTime + r * subDur, subDur * 0.95);
+            renderOfflineSynth(ctx, busDest, sampleBuffers, lockedTrack, seqNotes[r % seqNotes.length], st.velocity ?? 0.85, cursorTime + r * subDur, subDur * 0.95);
           }
           return;
         }
         stepNotes.forEach((n) => {
-          renderOfflineSynth(ctx, master, sampleBuffers, lockedTrack, n, (st.velocity ?? 0.85) * polyScale, cursorTime, gateSec);
+          renderOfflineSynth(ctx, busDest, sampleBuffers, lockedTrack, n, (st.velocity ?? 0.85) * polyScale, cursorTime, gateSec);
         });
       });
       const isEven = sIdx % 2 === 0;

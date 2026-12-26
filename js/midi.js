@@ -58,21 +58,53 @@ export class MidiEngine {
     return this.access.outputs.get(this.outputId) || null;
   }
 
-  sendNote(channel, note, velocity = 0.85, durationMs = 120) {
+  sendNoteOn(channel, note, velocity = 0.85, timestamp = undefined) {
     const out = this.getActiveOutput();
     if (!out) return;
     const ch = Math.max(0, Math.min(15, (channel || 1) - 1));
     const n = Math.max(0, Math.min(127, Math.round(note)));
     const v = Math.max(1, Math.min(127, Math.round(velocity * 127)));
     try {
-      out.send([0x90 | ch, n, v]);
-      window.setTimeout(() => {
-        try {
-          out.send([0x80 | ch, n, 0]);
-        } catch (_) {
-          // ignore disconnected
-        }
-      }, durationMs);
+      if (typeof timestamp === 'number') out.send([0x90 | ch, n, v], timestamp);
+      else out.send([0x90 | ch, n, v]);
+    } catch (_) {
+      // ignore disconnected
+    }
+  }
+
+  sendNoteOff(channel, note, timestamp = undefined) {
+    const out = this.getActiveOutput();
+    if (!out) return;
+    const ch = Math.max(0, Math.min(15, (channel || 1) - 1));
+    const n = Math.max(0, Math.min(127, Math.round(note)));
+    try {
+      if (typeof timestamp === 'number') out.send([0x80 | ch, n, 0], timestamp);
+      else out.send([0x80 | ch, n, 0]);
+    } catch (_) {
+      // ignore disconnected
+    }
+  }
+
+  sendNote(channel, note, velocity = 0.85, durationMs = 120, timestamp = undefined) {
+    const out = this.getActiveOutput();
+    if (!out) return;
+    const ch = Math.max(0, Math.min(15, (channel || 1) - 1));
+    const n = Math.max(0, Math.min(127, Math.round(note)));
+    const v = Math.max(1, Math.min(127, Math.round(velocity * 127)));
+    try {
+      if (typeof timestamp === 'number') {
+        out.send([0x90 | ch, n, v], timestamp);
+        out.send([0x80 | ch, n, 0], timestamp + Math.max(1, durationMs));
+      } else {
+        out.send([0x90 | ch, n, v]);
+        window.setTimeout(() => {
+          try {
+            out.send([0x80 | ch, n, 0]);
+          } catch (_) {
+            // ignore disconnected
+          }
+        }, durationMs);
+      }
     } catch (_) {
       // ignore disconnected
     }

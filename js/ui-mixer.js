@@ -47,8 +47,7 @@ export function renderMixer() {
   });
 
   renderKnobGroup($('master-controls'), _ctx.state.fx, [
-    { key: 'master', label: 'MASTER VOL', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
-    { key: 'vinylAmount', label: 'VINYL WARMTH', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` }
+    { key: 'master', label: 'MASTER VOL', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` }
   ]);
 
   const drumMixWrap = $('drum-mixer-lanes');

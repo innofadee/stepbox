@@ -213,14 +213,19 @@ export class Sequencer {
       for (let r = 0; r < ratch; r++) {
         const subVel = velJitter(r === 0 ? baseVel : baseVel * Math.max(0.5, 0.88 - r * 0.12));
         const subTime = Math.max(this.audio.currentTime, time + r * subDur + jitter());
+        const midiFireDelay = Math.max(0, delayMs + r * subDur * 1000);
         stepNotes.forEach((n) => {
           this.audio.trigger(lockedTrack, n, subVel * polyScale, subTime, subGateSec);
-          if (this.midi.enabled && track.midiEnabled) {
-            window.setTimeout(() => {
-              this.midi.sendNote(track.midiChannel, n + (lockedTrack.tune || 0), subVel, Math.round(subGateSec * 950));
-            }, Math.max(0, delayMs + r * subDur * 1000));
-          }
         });
+        if (this.midi.enabled && track.midiEnabled) {
+          const gateMs = Math.round(subGateSec * 950);
+          window.setTimeout(() => {
+            const sharedTs = performance.now();
+            stepNotes.forEach((n) => {
+              this.midi.sendNote(track.midiChannel, n + (lockedTrack.tune || 0), subVel, gateMs, sharedTs);
+            });
+          }, midiFireDelay);
+        }
       }
     });
 

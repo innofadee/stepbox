@@ -1,6 +1,6 @@
 import { PATTERN_NAMES, SKIFF_THEMES } from './data.js';
 
-const MODES = ['SCOPE', 'ENV', 'STEP'];
+const MODES = ['SCOPE', 'SPEC', 'ENV', 'STEP'];
 
 export class MiniDisplay {
   constructor(canvas, audio, getState, getSequencer, getKnobDefs = null, isShiftActive = null) {
@@ -94,6 +94,8 @@ export class MiniDisplay {
 
     if (this.mode === 'SCOPE') {
       this._drawScope(ctx, w, bodyTop, bodyH, accent, state, seq, theme);
+    } else if (this.mode === 'SPEC') {
+      this._drawSpectrum(ctx, w, bodyTop, bodyH, accent, state, seq, theme);
     } else if (this.mode === 'ENV') {
       this._drawEnv(ctx, w, bodyTop, bodyH, accent, track, theme);
     } else {
@@ -184,6 +186,70 @@ export class MiniDisplay {
     ctx.font = 'bold 9px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.fillStyle = recent ? theme.screenFg : theme.screenDim;
     ctx.fillText(evtText, 6, top + h - 4);
+  }
+
+  _drawSpectrum(ctx, w, top, h, accent, state, seq, theme) {
+    const spec = this.audio.getFrequencyData();
+    const bars = 28;
+    const padX = 6;
+    const rightGutter = 82;
+    const usableW = Math.max(80, w - padX - rightGutter);
+    const barGap = 2;
+    const barW = Math.max(2, (usableW - barGap * (bars - 1)) / bars);
+    const maxH = Math.max(12, h - 14);
+    const baseY = top + h - 11;
+
+    // Subtle baseline
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.fillRect(padX, baseY, usableW, 1);
+
+    if (spec && spec.length) {
+      const bins = spec.length;
+      for (let i = 0; i < bars; i++) {
+        // Log-ish spacing so lows & mids get clear visual room
+        const t0 = Math.pow(i / bars, 1.55);
+        const t1 = Math.pow((i + 1) / bars, 1.55);
+        const b0 = Math.floor(t0 * (bins - 1));
+        const b1 = Math.max(b0 + 1, Math.floor(t1 * bins));
+        let sum = 0;
+        let cnt = 0;
+        for (let b = b0; b < b1 && b < bins; b++) {
+          sum += spec[b];
+          cnt++;
+        }
+        const norm = Math.max(0, Math.min(1, (cnt ? sum / cnt : 0) / 255));
+        const bh = Math.max(2, Math.round(norm * maxH));
+        const x = padX + i * (barW + barGap);
+        ctx.fillStyle = norm > 0.72 ? '#fbbf24' : accent;
+        ctx.fillRect(x, baseY - bh, barW, bh);
+        ctx.fillStyle = 'rgba(255,255,255,0.18)';
+        ctx.fillRect(x, baseY - bh, barW, 1.5);
+      }
+    } else {
+      for (let i = 0; i < bars; i++) {
+        const x = padX + i * (barW + barGap);
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.fillRect(x, baseY - 2, barW, 2);
+      }
+    }
+
+    // 6-track micro level bars on right (matches SCOPE)
+    const barAreaX = w - 76;
+    const lvlW = 9;
+    for (let i = 0; i < state.tracks.length; i++) {
+      const lvl = Math.min(1, this.audio.trackLevels[i] || 0);
+      const bx = barAreaX + i * 12;
+      const maxBh = h - 4;
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(bx, top + 2, lvlW, maxBh);
+      const bh = Math.round(lvl * maxBh);
+      ctx.fillStyle = state.tracks[i]?.color || accent;
+      ctx.fillRect(bx, top + 2 + (maxBh - bh), lvlW, bh);
+    }
+
+    ctx.font = 'bold 8.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = theme.screenDim;
+    ctx.fillText(`SPEC · ${seq.isPlaying ? 'LIVE' : 'IDLE'}`, padX, top + h - 2);
   }
 
   _drawEnv(ctx, w, top, h, accent, track, theme) {

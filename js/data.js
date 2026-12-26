@@ -8,6 +8,14 @@ export const MAX_TRACKS = 8;
 export const NUM_PATTERNS = 8;
 export const PATTERN_NAMES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
+export const EQ_BANDS = [
+  { key: 'eq60', label: '60', freq: 60, type: 'lowshelf', q: 0.7 },
+  { key: 'eq250', label: '250', freq: 250, type: 'peaking', q: 1.0 },
+  { key: 'eq1k', label: '1k', freq: 1000, type: 'peaking', q: 1.0 },
+  { key: 'eq4k', label: '4k', freq: 4000, type: 'peaking', q: 1.0 },
+  { key: 'eq12k', label: '12k', freq: 12000, type: 'highshelf', q: 0.7 }
+];
+
 export const SKIFF_THEMES = {
   eva01: {
     id: 'eva01', label: 'EVA-01', accent: '#7cff5b', screenBg: '#090611', screenFg: '#f3f0fa', screenDim: '#a395c2',

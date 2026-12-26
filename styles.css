@@ -1138,10 +1138,6 @@ input[type="range"]::-moz-range-thumb {
   flex-shrink: 0;
 }
 
-.tab-bar-6 {
-  grid-template-columns: repeat(6, 1fr);
-}
-
 /* Drum Multi-Lane Matrix */
 .drum-matrix-wrap {
   background: var(--panel);
@@ -3613,17 +3609,8 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* ============================================
-   7-TAB BAR, SAMPLE LAB TAB &
-   VERTICAL SNAPPING KEYS
+   SAMPLE LAB TAB & VERTICAL SNAPPING KEYS
    ============================================ */
-.tab-bar-7 {
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-}
-
-.tab-bar-7 .tab-label {
-  font-size: 0.52rem;
-  letter-spacing: 0.04em;
-}
 
 .sample-waveform-lg {
   height: 88px;
@@ -4775,4 +4762,77 @@ select.compact-select {
 .song-tl-fine-ctrl input[type="range"] {
   flex: 1;
   min-width: 80px;
+}
+
+/* ============================================
+   5-BAND MASTER EQUALIZER
+   ============================================ */
+.fx-grid-1 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.eq-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.eq-band {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 8px;
+  padding: 6px 4px;
+}
+
+.eq-val {
+  font-family: var(--mono);
+  font-size: 0.56rem;
+  color: var(--accent);
+  min-height: 0.8rem;
+}
+
+.eq-slider-wrap {
+  height: 92px;
+  width: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.eq-slider-wrap::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 50%;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.22);
+  pointer-events: none;
+}
+
+.eq-slider-wrap input[type="range"] {
+  width: 84px;
+  height: 22px;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.eq-lbl {
+  font-family: var(--mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: var(--muted);
 }

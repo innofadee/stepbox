@@ -1,4 +1,4 @@
-import { midiToFreq } from './data.js';
+import { EQ_BANDS, midiToFreq } from './data.js';
 
 function createSoftClipCurve(amount = 2) {
   const n = 1024;
@@ -19,6 +19,7 @@ export class AudioEngine {
     this.busIn = null;
     this.analyser = null;
     this.waveData = null;
+    this.freqData = null;
     this.masterGain = null;
     this.compressor = null;
     this.lastEvent = { note: '', trackId: 0, label: 'READY', time: 0 };
@@ -53,6 +54,8 @@ export class AudioEngine {
     this.perfLpf = null;
     this.perfHpf = null;
     this.perfGate = null;
+    this.perfDry = null;
+    this.perfWet = null;
     this.perfProc = null;
     this.gateTimer = null;
     this.stutterTimer = null;
@@ -231,6 +234,7 @@ export class AudioEngine {
     this.analyser.fftSize = 256;
     this.analyser.smoothingTimeConstant = 0.7;
     this.waveData = new Uint8Array(this.analyser.frequencyBinCount);
+    this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
 
     // Vinyl crackle generator loop
     this.vinylGain = this.ctx.createGain();
@@ -248,14 +252,21 @@ export class AudioEngine {
     this.perfLpf.connect(this.perfHpf);
     this.perfHpf.connect(this.perfGate);
 
+    // Bypassable buffer FX path so normal playback has zero ScriptProcessorNode latency
+    this.perfDry = this.ctx.createGain();
+    this.perfWet = this.ctx.createGain();
+    this.perfDry.gain.value = 1.0;
+    this.perfWet.gain.value = 0.0;
+    this.perfGate.connect(this.perfDry);
+    this.perfDry.connect(this.compressor);
+
     // Real-time buffer FX node: Tape Stop, Beat Repeat, Reverse, Bitcrush
     if (typeof this.ctx.createScriptProcessor === 'function') {
       this.perfProc = this.ctx.createScriptProcessor(2048, 2, 2);
       this.perfProc.onaudioprocess = (ev) => this._processBufferFx(ev);
       this.perfGate.connect(this.perfProc);
-      this.perfProc.connect(this.compressor);
-    } else {
-      this.perfGate.connect(this.compressor);
+      this.perfProc.connect(this.perfWet);
+      this.perfWet.connect(this.compressor);
     }
 
     this.compressor.connect(this.analyser);
@@ -327,6 +338,33 @@ export class AudioEngine {
     this.vinylGain.gain.setTargetAtTime(vinylAmt < 0.01 ? 0 : vinylAmt * 0.18, now, 0.03);
   }
 
+  _connectEqChain(inputNode, params, time) {
+    if (!params || !this.ctx) return inputNode;
+    const active = EQ_BANDS.some((band) => Math.abs(Number(params[band.key]) || 0) >= 0.05);
+    if (!active) return inputNode;
+    let tail = inputNode;
+    EQ_BANDS.forEach((band) => {
+      const db = Math.max(-12, Math.min(12, Number(params[band.key]) || 0));
+      if (Math.abs(db) < 0.05) return;
+      const f = this.ctx.createBiquadFilter();
+      f.type = band.type;
+      f.frequency.setValueAtTime(band.freq, time);
+      f.Q.setValueAtTime(band.q, time);
+      f.gain.setValueAtTime(db, time);
+      tail.connect(f);
+      tail = f;
+    });
+    return tail;
+  }
+
+  _syncPerfProcBypass() {
+    if (!this.ctx || !this.perfDry || !this.perfWet) return;
+    const active = Boolean(this.tapeActive || this.repeatActive || this.reverseActive || this.crushActive);
+    const now = this.ctx.currentTime;
+    this.perfDry.gain.setTargetAtTime(active ? 0.0 : 1.0, now, 0.006);
+    this.perfWet.gain.setTargetAtTime(active ? 1.0 : 0.0, now, 0.006);
+  }
+
   setPerfFx(key, active) {
     this.init();
     this.perfFx[key] = Boolean(active);
@@ -370,6 +408,7 @@ export class AudioEngine {
     } else if (key === 'vinyl' || key === 'revThrow' || key === 'dlyThrow') {
       this.updateFx(this.fxState, this.currentBpm);
     }
+    this._syncPerfProcBypass();
   }
 
   _processBufferFx(ev) {
@@ -563,6 +602,12 @@ export class AudioEngine {
     return this.waveData;
   }
 
+  getFrequencyData() {
+    if (!this.analyser || !this.freqData) return null;
+    this.analyser.getByteFrequencyData(this.freqData);
+    return this.freqData;
+  }
+
   noteEvent(trackId, label) {
     this.lastEvent = { trackId, label, time: performance.now() };
   }
@@ -670,7 +715,8 @@ export class AudioEngine {
     env.gain.exponentialRampToValueAtTime(0.0001, t + total);
 
     src.connect(filter);
-    filter.connect(env);
+    const eqTail = this._connectEqChain(filter, p, t);
+    eqTail.connect(env);
     this._connectOutput(env, tid, p, vel, t, parentGain);
     if (loopOn) {
       src.start(t, offset);
@@ -733,14 +779,14 @@ export class AudioEngine {
     }
   }
 
-  noteOn(track, note, velocity = 0.85, voiceId = note) {
+  noteOn(track, note, velocity = 0.85, voiceId = note, startTime = null) {
     if (!this.ctx) this.init();
     if (!this.ctx) return;
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     if (!this.sustainedVoices) this.sustainedVoices = new Map();
     if (this.sustainedVoices.has(voiceId)) this.noteOff(voiceId, 0.04);
 
-    const t = this.ctx.currentTime + 0.004;
+    const t = typeof startTime === 'number' ? startTime : this.ctx.currentTime + 0.004;
     const freq = midiToFreq(note + (track.tune || 0));
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
@@ -799,7 +845,8 @@ export class AudioEngine {
       gainNode.gain.setValueAtTime(gainBoost, t);
       src.connect(gainNode);
       gainNode.connect(filter);
-      filter.connect(env);
+      const eqTail = this._connectEqChain(filter, track, t);
+      eqTail.connect(env);
       this._connectOutput(env, track.id, track, velocity, t);
       this.noteEvent(track.id, `${track.short} SMPL`);
       this.sustainedVoices.set(voiceId, { oscs: [src], env, trackId: track.id, release: rel });
@@ -918,7 +965,8 @@ export class AudioEngine {
     src.connect(hpf);
     hpf.connect(comp);
     comp.connect(lpf);
-    lpf.connect(g);
+    const eqTail = this._connectEqChain(lpf, track, when);
+    eqTail.connect(g);
 
     let tail = g;
     if (typeof this.ctx.createStereoPanner === 'function') {

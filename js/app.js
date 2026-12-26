@@ -1946,12 +1946,28 @@ function renderScaleControls() {
 }
 
 
+let lastLiveRecKey = '';
+let lastLiveRecTime = 0;
+
 function renderPianoRow(board, startOctave) {
   if (!board) return;
   board.innerHTML = '';
   board.classList.toggle('gliss-active', pianoGlissEnabled);
 
   const keyEls = createOctaveKeyElements(board, startOctave, { tag: 'div' });
+
+  const releaseNotesForRec = (rec) => {
+    const relNotes = Array.isArray(rec?.notes) && rec.notes.length ? rec.notes : [rec?.note];
+    const midiCh = rec?.midiChannel;
+    const midiTune = rec?.midiTune || 0;
+    const midiOn = Boolean(rec?.midiOn);
+    const relTs = performance.now();
+    relNotes.forEach((n) => {
+      if (typeof n !== 'number') return;
+      audio.noteOff(`key-${n}`);
+      if (midiOn && midi.enabled) midi.sendNoteOff(midiCh, n + midiTune, relTs);
+    });
+  };
 
   const triggerPianoKey = (el, clientY, pointerId) => {
     const note = Number(el.dataset.note);
@@ -1964,7 +1980,16 @@ function renderPianoRow(board, startOctave) {
       if (liveArpEnabled) liveArpHeld.clear();
     }
     el.classList.add('pressed');
-    if (pointerId !== undefined) activePointers.set(pointerId, { el, note, notes: chordNotes });
+    if (pointerId !== undefined) {
+      activePointers.set(pointerId, {
+        el,
+        note,
+        notes: chordNotes,
+        midiChannel: track.midiChannel,
+        midiTune: track.tune || 0,
+        midiOn: Boolean(track.midiEnabled)
+      });
+    }
 
     if (liveArpEnabled && !track.isDrum) {
       chordNotes.forEach((n) => liveArpHeld.add(n));
@@ -1979,20 +2004,32 @@ function renderPianoRow(board, startOctave) {
 
     audio.unlock();
     const polyScale = chordNotes.length > 1 ? 1 / Math.sqrt(chordNotes.length) : 1;
+    const sharedAudioTime = (audio.ctx ? audio.ctx.currentTime : 0) + 0.004;
+    const sharedMidiTs = performance.now();
     chordNotes.forEach((n) => {
-      audio.noteOn(track, n, vel * polyScale, `key-${n}`);
+      audio.noteOn(track, n, vel * polyScale, `key-${n}`, sharedAudioTime);
       if (midi.enabled && track.midiEnabled) {
-        midi.sendNote(track.midiChannel, n + (track.tune || 0), vel, 260);
+        midi.sendNoteOn(track.midiChannel, n + (track.tune || 0), vel, sharedMidiTs);
       }
     });
     if (isRecording) {
       const ptnLen = getCurrentPattern().length || 16;
       const snapped = sequencer.isPlaying ? sequencer.getNearestStep(ptnLen) : -1;
       const targetStep = snapped >= 0 ? snapped : selectedStepIdx;
+      const recKey = `${state.currentPattern}:${track.id}:${targetStep}`;
+      const nowMs = performance.now();
+      const existing = getCurrentPattern().tracks[track.id][targetStep];
+      const shouldMerge = existing?.active && recKey === lastLiveRecKey && (nowMs - lastLiveRecTime) <= 280;
       pushUndo();
-      const stepObj = createStep(true, chordNotes[0], vel, 100);
-      if (chordNotes.length > 1) stepObj.notes = [...chordNotes];
+      let mergedNotes = [...chordNotes];
+      if (shouldMerge) {
+        mergedNotes = [...new Set([...getStepNotes(existing, chordNotes[0]), ...chordNotes])].sort((a, b) => a - b);
+      }
+      const stepObj = createStep(true, mergedNotes[0], shouldMerge ? Math.max(existing.velocity || vel, vel) : vel, 100);
+      if (mergedNotes.length > 1) stepObj.notes = mergedNotes;
       getCurrentPattern().tracks[track.id][targetStep] = stepObj;
+      lastLiveRecKey = recKey;
+      lastLiveRecTime = nowMs;
       selectedStepIdx = targetStep;
       scheduleSave();
       renderSeqView();
@@ -2011,7 +2048,7 @@ function renderPianoRow(board, startOctave) {
         relNotes.forEach((n) => liveArpHeld.delete(n));
         if (liveArpHeld.size === 0) stopLiveArp();
       } else {
-        relNotes.forEach((n) => audio.noteOff(`key-${n}`));
+        releaseNotesForRec(rec);
       }
     }
   };
@@ -2033,8 +2070,9 @@ function renderPianoRow(board, startOctave) {
     if (hit && hit !== prev?.el && board.contains(hit)) {
       if (!pianoHold && prev) {
         prev.el.classList.remove('pressed');
-        if (liveArpEnabled) liveArpHeld.delete(prev.note);
-        else audio.noteOff(`key-${prev.note}`, 0.08);
+        const prevNotes = Array.isArray(prev.notes) && prev.notes.length ? prev.notes : [prev.note];
+        if (liveArpEnabled) prevNotes.forEach((n) => liveArpHeld.delete(n));
+        else releaseNotesForRec(prev);
       }
       triggerPianoKey(hit, e.clientY, e.pointerId);
     }
@@ -2536,20 +2574,6 @@ function bindEvents() {
     showToast(state.chainEnabled ? 'SONG CHAIN ON' : 'SONG CHAIN OFF');
   });
   $('btn-song-view-add')?.addEventListener('click', () => {
-    $('btn-chain-add')?.click();
-  });
-  $('btn-song-view-clr')?.addEventListener('click', () => {
-    $('btn-chain-clr')?.click();
-  });
-  $('btn-chain-toggle').addEventListener('click', () => {
-    state.chainEnabled = !state.chainEnabled;
-    if (state.chainEnabled) sequencer.chainPos = 0;
-    scheduleSave();
-    renderChainBar();
-    showToast(state.chainEnabled ? 'SONG CHAIN ON' : 'SONG CHAIN OFF');
-  });
-
-  $('btn-chain-add').addEventListener('click', () => {
     if (!Array.isArray(state.chain)) state.chain = [];
     if (state.chain.length >= 16) {
       showToast('Max 16 chain slots');
@@ -2559,13 +2583,19 @@ function bindEvents() {
     scheduleSave();
     renderChainBar();
   });
-
-  $('btn-chain-clr').addEventListener('click', () => {
+  $('btn-song-view-clr')?.addEventListener('click', () => {
     state.chain = [state.currentPattern];
     sequencer.chainPos = 0;
     scheduleSave();
     renderChainBar();
     showToast('Chain reset to current pattern');
+  });
+  $('btn-chain-toggle').addEventListener('click', () => {
+    state.chainEnabled = !state.chainEnabled;
+    if (state.chainEnabled) sequencer.chainPos = 0;
+    scheduleSave();
+    renderChainBar();
+    showToast(state.chainEnabled ? 'SONG CHAIN ON' : 'SONG CHAIN OFF');
   });
 
   $('btn-staged-mutes').addEventListener('click', () => {
