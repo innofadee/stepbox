@@ -5098,10 +5098,29 @@ select.compact-select {
   gap: 5px;
 }
 
-.strum-deg-row {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+.strum-main-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 6px;
+}
+
+.strum-deg-col {
+  display: flex;
+  flex-direction: column;
   gap: 4px;
+  width: 68px;
+  flex-shrink: 0;
+}
+
+.strum-deg-col .strum-chord-btn {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 3px;
+  font-size: 0.64rem;
 }
 
 .strum-ctrl-row {

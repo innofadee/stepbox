@@ -1866,10 +1866,11 @@ function openPresetPickerModal() {
       list.appendChild(btn);
     });
   } else {
-    // Follow the current instrument's category by default
-    const defaultCat = ['bass', 'fm', 'pad', 'lead', 'pluck', 'lofi'].includes(track.engine)
-      ? track.engine
-      : 'all';
+    // Follow the current preset/instrument's category by default
+    const curPreset = SYNTH_PRESETS.find((x) => x.id === track.presetId);
+    const defaultCat = curPreset?.cat === 'guitar'
+      ? 'guitar'
+      : (['bass', 'fm', 'pad', 'lead', 'pluck', 'lofi'].includes(track.engine) ? track.engine : 'all');
     selectedPresetCat = defaultCat;
 
     const renderList = () => {
@@ -1911,6 +1912,7 @@ function openPresetPickerModal() {
       catsBar.innerHTML = '';
       const cats = [
         { id: 'all', label: 'ALL' },
+        { id: 'guitar', label: 'GUITAR' },
         ...SYNTH_ENGINES.filter((e) => e.id !== 'sampler')
       ];
       cats.forEach((c) => {

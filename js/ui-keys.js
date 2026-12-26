@@ -20,7 +20,13 @@ const STRUM_PATTERNS = [
   { id: 'd-du', label: 'D-DU', steps: ['D', null, 'D', 'U', null, 'U', 'D', 'U'] },
   { id: 'pop', label: 'POP', steps: ['D', null, 'D', 'U', null, 'U', 'D', null] },
   { id: 'ballad', label: 'BALLAD', steps: ['D', null, null, 'U', null, 'U', 'D', 'U'] },
-  { id: 'arp', label: 'PICK', steps: ['p0', 'p2', 'p3', 'p5', 'p4', 'p3', 'p2', 'p3'] }
+  { id: 'bossa', label: 'BOSSA', steps: ['D', null, null, 'U', null, null, 'D', null] },
+  { id: 'reggae', label: 'REGGAE', steps: [null, null, 'U', null, null, null, 'U', null] },
+  { id: 'rock8', label: 'ROCK 8', steps: ['D', 'D', 'D', 'D', 'D', 'D', 'D', 'D'] },
+  { id: 'calypso', label: 'CALYPSO', steps: ['D', null, 'D', 'U', 'D', null, 'D', 'U'] },
+  { id: 'waltz', label: 'WALTZ', steps: ['D', null, 'U', 'U', 'D', null] },
+  { id: 'arp', label: 'PICK', steps: ['p0', 'p2', 'p3', 'p5', 'p4', 'p3', 'p2', 'p3'] },
+  { id: 'travis', label: 'TRAVIS', steps: ['p0', 'p3', 'p1', 'p4', 'p0', 'p3', 'p2', 'p5'] }
 ];
 
 export function initKeysUI(ctx) {
@@ -103,24 +109,6 @@ export function renderStrumPad() {
   if (strumDegreeIdx >= degCount) strumDegreeIdx = 0;
 
   chordBar.innerHTML = '';
-  const degRow = document.createElement('div');
-  degRow.className = 'strum-deg-row';
-  for (let d = 0; d < degCount; d++) {
-    const info = getStrumChordInfo(d);
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `strum-chord-btn ${d === strumDegreeIdx ? 'active' : ''}`;
-    btn.textContent = info.label;
-    btn.addEventListener('click', () => {
-      strumDegreeIdx = d;
-      haptic(6);
-      renderStrumPad();
-      _ctx.audio.noteEvent(_ctx.getSelectedTrack().id, `STRM ${info.shortLabel}`);
-    });
-    degRow.appendChild(btn);
-  }
-  chordBar.appendChild(degRow);
-
   const ctrlRow = document.createElement('div');
   ctrlRow.className = 'strum-ctrl-row';
 
@@ -194,6 +182,37 @@ export function renderStrumPad() {
   ctrlRow.appendChild(flipBtn);
 
   chordBar.appendChild(ctrlRow);
+
+  // Build left-hand vertical chord column inside strum-wrap (idempotent)
+  const strumWrap = $('strum-wrap');
+  let mainSplit = strumWrap?.querySelector('.strum-main-split');
+  let degCol = strumWrap?.querySelector('.strum-deg-col');
+  if (strumWrap && !mainSplit) {
+    mainSplit = document.createElement('div');
+    mainSplit.className = 'strum-main-split';
+    degCol = document.createElement('div');
+    degCol.className = 'strum-deg-col';
+    mainSplit.appendChild(degCol);
+    mainSplit.appendChild(stringsEl);
+    strumWrap.appendChild(mainSplit);
+  }
+  if (degCol) {
+    degCol.innerHTML = '';
+    for (let d = 0; d < degCount; d++) {
+      const info = getStrumChordInfo(d);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `strum-chord-btn ${d === strumDegreeIdx ? 'active' : ''}`;
+      btn.textContent = info.label;
+      btn.addEventListener('click', () => {
+        strumDegreeIdx = d;
+        haptic(6);
+        renderStrumPad();
+        _ctx.audio.noteEvent(_ctx.getSelectedTrack().id, `STRM ${info.shortLabel}`);
+      });
+      degCol.appendChild(btn);
+    }
+  }
 
   const curInfo = getStrumChordInfo(strumDegreeIdx);
   stringsEl.innerHTML = '';
