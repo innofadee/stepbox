@@ -17,23 +17,15 @@ export class MidiEngine {
       return false;
     }
     try {
-      this.access = await navigator.requestMIDIAccess({ sysex: true });
+      this.access = await navigator.requestMIDIAccess({ sysex: false });
       this.lastError = '';
       this.access.onstatechange = () => this._refreshOutputs();
       this._refreshOutputs();
       return true;
-    } catch (_) {
-      try {
-        this.access = await navigator.requestMIDIAccess({ sysex: false });
-        this.lastError = '';
-        this.access.onstatechange = () => this._refreshOutputs();
-        this._refreshOutputs();
-        return true;
-      } catch (err) {
-        this.lastError = err && err.message ? err.message : 'MIDI permission denied.';
-        this._emit();
-        return false;
-      }
+    } catch (err) {
+      this.lastError = err && err.message ? err.message : 'MIDI permission denied.';
+      this._emit();
+      return false;
     }
   }
 
@@ -125,18 +117,6 @@ export class MidiEngine {
     const ch = Math.max(0, Math.min(15, (channel || 1) - 1));
     const p = Math.max(0, Math.min(127, Math.round(program)));
     try { out.send([0xc0 | ch, p]); } catch (_) {}
-  }
-
-  sendSysEx(bytes) {
-    const out = this.getActiveOutput();
-    if (!out || !this.access?.sysexEnabled) return false;
-    if (!bytes || !bytes.length) return false;
-    try {
-      out.send(bytes);
-      return true;
-    } catch (_) {
-      return false;
-    }
   }
 
   sendStart() {

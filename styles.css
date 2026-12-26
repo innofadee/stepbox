@@ -2024,13 +2024,15 @@ input[type="range"]::-moz-range-thumb {
 
   .skiff-deck .oled-bezel {
     max-width: 100%;
-    padding: 2px;
+    width: 100%;
+    padding: 3px;
   }
 
   .skiff-deck .oled-bezel canvas {
-    max-height: 54px;
+    height: 92px;
+    max-height: 92px;
     width: 100%;
-    object-fit: contain;
+    display: block;
   }
 
   .skiff-knobs {
@@ -2298,7 +2300,6 @@ input[type="range"]::-moz-range-thumb {
   }
 
   .piano-board {
-    height: clamp(118px, 44dvh, 175px);
     min-width: 100%;
   }
 
@@ -4835,4 +4836,258 @@ select.compact-select {
   font-size: 0.6rem;
   font-weight: 700;
   color: var(--muted);
+}
+
+/* ============================================
+   COLLAPSIBLE SETTING GROUPS (.fold-card)
+   ============================================ */
+.fold-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.fold-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  cursor: pointer;
+  user-select: none;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--text);
+}
+
+.fold-summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold-summary::after {
+  content: '▸';
+  color: var(--muted);
+  font-size: 0.72rem;
+  transition: transform 0.14s ease;
+  flex-shrink: 0;
+}
+
+.fold-card[open] > .fold-summary::after {
+  transform: rotate(90deg);
+  color: var(--accent);
+}
+
+.fold-card[open] > .fold-summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.fold-meta {
+  font-size: 0.56rem;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+  margin-left: auto;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fold-body {
+  padding: 10px 12px;
+}
+
+/* ============================================
+   DOCKED KEYS VIEW (PREVENT PLAY BAR OVERLAP)
+   ============================================ */
+.views.keys-docked {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 8px;
+}
+
+#view-keys.active {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.keys-toolbar-compact,
+.keys-extra-opts,
+.keys-hint-compact {
+  flex-shrink: 0;
+}
+
+.keys-extra-opts {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 5px 6px;
+}
+
+.keys-hint-compact {
+  margin: 0;
+  padding-bottom: 2px;
+  font-size: 0.62rem;
+}
+
+.views.keys-docked .keys-snap-shell {
+  flex: 1;
+  min-height: 136px;
+  height: auto;
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .views.keys-docked .keys-snap-shell {
+    min-height: 112px;
+    height: auto;
+  }
+  .views.keys-docked .keys-hint-compact {
+    display: none;
+  }
+}
+
+/* ============================================
+   GUITAR STRUM SWIPE MODE (INSIDE KEYS)
+   ============================================ */
+.strum-wrap {
+  flex: 1;
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.strum-chord-bar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.strum-chord-btn {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 7px 2px;
+  cursor: pointer;
+  text-align: center;
+}
+
+.strum-chord-btn.active {
+  background: var(--track-color);
+  color: #0b0813;
+  border-color: var(--track-color);
+}
+
+.strum-strings {
+  flex: 1;
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(0,0,0,0.22));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+  touch-action: none;
+  user-select: none;
+}
+
+.strum-string {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  cursor: ns-resize;
+}
+
+.strum-string::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: var(--sw, 2px);
+  background: color-mix(in srgb, var(--track-color) 60%, #e5e7eb);
+  border-radius: 2px;
+  transform: translateY(-50%);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--track-color) 40%, transparent);
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+
+.strum-string.plucked::before {
+  transform: translateY(-50%) scaleY(2.2);
+  box-shadow: 0 0 12px var(--track-color);
+}
+
+.strum-str-note {
+  position: relative;
+  z-index: 1;
+  font-family: var(--mono);
+  font-size: 0.6rem;
+  font-weight: 800;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1px 5px;
+  pointer-events: none;
+}
+
+/* ============================================
+   7-TAB BAR & MERGED SOUND/SAMPLE SUB-PANES
+   ============================================ */
+.tab-bar-7 {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.tab-bar-7 .tab-label {
+  font-size: 0.56rem;
+  letter-spacing: 0.04em;
+}
+
+.sound-sub-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* OLED Scheme A: full-width crisp display */
+.skiff-deck .oled-bezel {
+  width: 100%;
+  max-width: 100%;
+}
+
+.skiff-deck .oled-bezel canvas {
+  width: 100%;
+  height: 96px;
+  display: block;
+}
+
+.skiff-deck .skiff-knobs-wrap {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.skiff-deck .skiff-knobs {
+  flex: 1;
+  max-width: none;
 }

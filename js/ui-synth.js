@@ -95,34 +95,41 @@ export function renderParamSliders(targetObj) {
     });
   }
 
-  const defs = [
-    { key: 'tune', label: 'TUNE', min: -12, max: 12, step: 1, fmt: (v) => `${v > 0 ? '+' : ''}${v} st` },
+  const coreDefs = [
     ...(!isMelodic ? [{ key: 'decay', label: 'DECAY', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` }] : []),
     { key: 'filter', label: 'FILTER / TONE', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
-    { key: 'drive', label: 'DRIVE / MOD', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+    { key: 'drive', label: 'DRIVE / MOD', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` }
+  ];
+  const moreDefs = [
+    { key: 'tune', label: 'TUNE', min: -12, max: 12, step: 1, fmt: (v) => `${v > 0 ? '+' : ''}${v} st` },
     { key: 'reverb', label: 'REVERB SEND', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
     { key: 'delay', label: 'DELAY SEND', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` }
   ];
 
-  const wrap = $('synth-params');
-  wrap.innerHTML = '';
-  defs.forEach((d) => {
-    const card = document.createElement('div');
-    card.className = 'param-card';
-    const val = targetObj[d.key] ?? d.def ?? 0;
-    card.innerHTML = `
-      <div class="knob-row">
-        <label>${d.label} <span>${d.fmt(val)}</span></label>
-        <input type="range" min="${d.min}" max="${d.max}" step="${d.step}" value="${val}" />
-      </div>
-    `;
-    const input = card.querySelector('input');
-    const span = card.querySelector('span');
-    input.addEventListener('input', () => {
-      targetObj[d.key] = Number(input.value);
-      span.textContent = d.fmt(targetObj[d.key]);
-      _ctx.scheduleSave();
+  const fillGrid = (wrap, defs) => {
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    defs.forEach((d) => {
+      const card = document.createElement('div');
+      card.className = 'param-card';
+      const val = targetObj[d.key] ?? d.def ?? 0;
+      card.innerHTML = `
+        <div class="knob-row">
+          <label>${d.label} <span>${d.fmt(val)}</span></label>
+          <input type="range" min="${d.min}" max="${d.max}" step="${d.step}" value="${val}" />
+        </div>
+      `;
+      const input = card.querySelector('input');
+      const span = card.querySelector('span');
+      input.addEventListener('input', () => {
+        targetObj[d.key] = Number(input.value);
+        span.textContent = d.fmt(targetObj[d.key]);
+        _ctx.scheduleSave();
+      });
+      wrap.appendChild(card);
     });
-    wrap.appendChild(card);
-  });
+  };
+
+  fillGrid($('synth-params'), coreDefs);
+  fillGrid($('synth-params-more'), moreDefs);
 }

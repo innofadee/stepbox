@@ -29,17 +29,9 @@ export const SKIFF_THEMES = {
     id: 'eva00', label: 'EVA-00', accent: '#38bdf8', screenBg: '#070b12', screenFg: '#eef5ff', screenDim: '#8ea6c9',
     trackColors: ['#38bdf8', '#facc15', '#7dd3fc', '#60a5fa', '#2dd4bf', '#a5b4fc']
   },
-  eva08: {
-    id: 'eva08', label: 'EVA-08', accent: '#ff6fb5', screenBg: '#120813', screenFg: '#fff0f7', screenDim: '#c793b0',
-    trackColors: ['#ff6fb5', '#ffd166', '#f472b6', '#e879f9', '#fb7185', '#fde047']
-  },
   eva13: {
     id: 'eva13', label: 'EVA-13', accent: '#c084fc', screenBg: '#090812', screenFg: '#f5f0ff', screenDim: '#9d93c4',
     trackColors: ['#c084fc', '#ef4444', '#818cf8', '#a855f7', '#f43f5e', '#38bdf8']
-  },
-  nerv: {
-    id: 'nerv', label: 'NERV', accent: '#ff9900', screenBg: '#0b0703', screenFg: '#fff3db', screenDim: '#b89460',
-    trackColors: ['#ff9900', '#ff3b30', '#fbbf24', '#f97316', '#facc15', '#ef4444']
   }
 };
 

@@ -90,20 +90,12 @@
       </div>
     </div>
 
-    <!-- Pattern & Song Chain Strip -->
+    <!-- Pattern Strip (Chain editing lives in SONG tab) -->
     <section class="top-strip">
       <div class="pattern-bar" aria-label="Pattern slots">
         <span class="strip-label">PTN</span>
         <div id="pattern-buttons" class="pattern-buttons"></div>
         <button id="btn-chain-toggle" class="btn-chip" type="button" title="Toggle Song / Pattern Chain playback">CHAIN</button>
-      </div>
-
-      <div id="chain-bar" class="chain-bar hidden" aria-label="Song pattern chain">
-        <div class="chain-bar-top">
-          <span class="strip-label">SONG</span>
-          <div id="chain-slots" class="chain-slots"></div>
-          <button id="btn-open-song-tab" class="btn-chip" type="button" title="Open full SONG arrangement tab">EDIT SONG</button>
-        </div>
       </div>
     </section>
 
@@ -316,63 +308,75 @@
           </div>
         </section>
 
-        <!-- SYNTH / PRESETS VIEW (compact dropdowns + full fine-tune area) -->
-        <section id="view-synth" class="view" aria-label="Presets and Synthesizer">
+        <!-- SOUND VIEW (merged SYNTH / SAMPLE sub-modes) -->
+        <section id="view-synth" class="view" aria-label="Sound and Sample Lab">
           <div class="panel-header">
             <div class="panel-title-group">
-              <h2 id="synth-mode-title" class="panel-title">KIT &amp; PRESETS</h2>
+              <h2 id="synth-mode-title" class="panel-title">SOUND</h2>
               <button id="synth-track-badge" class="track-badge track-badge-btn" type="button" title="Tap to preview and switch sound">T1 DRUMS ▾</button>
             </div>
             <div class="mode-switch">
-              <button id="btn-export-patch" class="btn-chip" type="button" title="Export current track patch as JSON">EXP</button>
-              <label class="btn-chip file-label" title="Import track patch JSON">
-                IMP
-                <input id="input-import-patch" type="file" accept="application/json" hidden />
-              </label>
+              <button id="btn-sound-tab-synth" class="btn-chip active" type="button">SYNTH</button>
+              <button id="btn-sound-tab-sample" class="btn-chip" type="button">SAMPLE</button>
+            </div>
+          </div>
+
+          <div id="sound-synth-pane" class="sound-sub-pane">
+            <div class="mode-switch" style="justify-content:flex-end; margin-bottom:6px;">
               <button id="btn-synth-reset" class="btn-chip" type="button" title="Restore current preset or drum kit defaults">RESET</button>
               <button id="btn-audition" class="btn-chip btn-accent" type="button">▶ HIT</button>
             </div>
-          </div>
 
-          <!-- Drum Lane selector (for T1 DRUMS — tap badge above to switch kit) -->
-          <div id="drum-synth-header" class="hidden">
-            <div class="sub-section-label">EDIT LANE</div>
-            <div id="drum-lane-picker" class="engine-picker"></div>
-          </div>
-
-          <!-- Engine Select (for T2-T6 — tap badge above to browse & preview presets) -->
-          <div id="melodic-synth-header">
-            <div class="synth-select-bar">
-              <label class="synth-select-field synth-select-grow">
-                <span class="strip-label">ENGINE</span>
-                <select id="engine-select" class="compact-select full" aria-label="Sound engine"></select>
-              </label>
+            <!-- Drum Lane selector (for T1 DRUMS — tap badge above to switch kit) -->
+            <div id="drum-synth-header" class="hidden">
+              <div class="sub-section-label">EDIT LANE</div>
+              <div id="drum-lane-picker" class="engine-picker"></div>
             </div>
+
+            <!-- Engine Select (for T2-T6 — tap badge above to browse & preview presets) -->
+            <div id="melodic-synth-header">
+              <div class="synth-select-bar">
+                <label class="synth-select-field synth-select-grow">
+                  <span class="strip-label">ENGINE</span>
+                  <select id="engine-select" class="compact-select full" aria-label="Sound engine"></select>
+                </label>
+              </div>
+            </div>
+
+            <div class="synth-grid" id="synth-params"></div>
+
+            <details id="synth-adsr-box" class="fold-card adsr-box hidden" aria-label="ADSR Envelope">
+              <summary class="fold-summary">
+                <span>ENVELOPE (ADSR)</span>
+                <span class="fold-meta">Attack · Decay · Sustain · Release (ms / %)</span>
+              </summary>
+              <div class="fold-body">
+                <div id="synth-adsr-grid" class="adsr-grid-4"></div>
+              </div>
+            </details>
+
+            <details id="synth-sends-box" class="fold-card">
+              <summary class="fold-summary">
+                <span>PITCH &amp; FX SENDS</span>
+                <span class="fold-meta">Tune (st) · Reverb (%) · Delay (%)</span>
+              </summary>
+              <div class="fold-body">
+                <div class="synth-grid" id="synth-params-more"></div>
+              </div>
+            </details>
           </div>
 
-          <div id="synth-adsr-box" class="adsr-box hidden" aria-label="ADSR Envelope">
-            <div class="sub-section-label" style="margin-bottom:6px;">ADSR ENVELOPE</div>
-            <div id="synth-adsr-grid" class="adsr-grid-4"></div>
-          </div>
-
-          <div class="synth-grid" id="synth-params"></div>
-        </section>
-
-        <!-- SAMPLE LIBRARY & EDITOR VIEW -->
-        <section id="view-sample" class="view" aria-label="Sample Library and Editor">
-          <div class="panel-header">
-            <div class="panel-title-group">
-              <h2 class="panel-title">SAMPLE LAB</h2>
+          <div id="sound-sample-pane" class="sound-sub-pane hidden">
+            <div class="card-head-row" style="margin-bottom:6px;">
               <button id="sample-track-badge" class="track-badge track-badge-btn" type="button" title="Active track / drum lane">T1 DRUMS</button>
+              <div class="mode-switch">
+                <label class="btn-chip file-label">
+                  IMPORT
+                  <input id="input-import-sample" type="file" accept="audio/*" hidden />
+                </label>
+                <button id="btn-sample-rec" class="btn-chip btn-rec-mic" type="button">● REC</button>
+              </div>
             </div>
-            <div class="mode-switch">
-              <label class="btn-chip file-label">
-                IMPORT
-                <input id="input-import-sample" type="file" accept="audio/*" hidden />
-              </label>
-              <button id="btn-sample-rec" class="btn-chip btn-rec-mic" type="button">● REC</button>
-            </div>
-          </div>
 
           <!-- Drum Lane Picker (shown when T1 DRUMS is selected) -->
           <div id="sample-drum-lanes" class="drum-pad-lanes hidden" aria-label="Select drum lane to map sample"></div>
@@ -398,7 +402,7 @@
               <canvas id="sample-waveform" class="sample-waveform sample-waveform-lg"></canvas>
               <span id="sample-wave-badge" class="sample-wave-badge">● TAP TO REC</span>
             </div>
-            <div class="sample-row-2">
+            <div class="sample-row-3">
               <label class="synth-select-field">
                 <span class="strip-label">MODE</span>
                 <select id="sample-mode" class="compact-select full" aria-label="Sample playback mode">
@@ -414,69 +418,97 @@
                   <button id="btn-sample-detect" class="btn-chip" type="button" title="Auto-detect root pitch">DET</button>
                 </div>
               </div>
-            </div>
-            <div class="sample-row-3">
-              <div class="knob-row">
-                <label for="sample-start">START <span id="sample-start-val">0%</span></label>
-                <input id="sample-start" type="range" min="0" max="95" value="0" />
-              </div>
-              <div class="knob-row">
-                <label for="sample-end">END <span id="sample-end-val">100%</span></label>
-                <input id="sample-end" type="range" min="5" max="100" value="100" />
-              </div>
               <div class="knob-row">
                 <label for="sample-gain">GAIN <span id="sample-gain-val">100%</span></label>
                 <input id="sample-gain" type="range" min="10" max="300" step="5" value="100" />
               </div>
             </div>
-            <div class="sample-row-3">
-              <div class="knob-row">
-                <label for="sample-fadein">FADE IN <span id="sample-fadein-val">0%</span></label>
-                <input id="sample-fadein" type="range" min="0" max="50" value="0" />
+
+            <details class="fold-card">
+              <summary class="fold-summary">
+                <span>TRIM &amp; FADE</span>
+                <span class="fold-meta">Start / End / Fade (%) · Fine (cents)</span>
+              </summary>
+              <div class="fold-body">
+                <div class="sample-row-2">
+                  <div class="knob-row">
+                    <label for="sample-start">START <span id="sample-start-val">0%</span></label>
+                    <input id="sample-start" type="range" min="0" max="95" value="0" />
+                  </div>
+                  <div class="knob-row">
+                    <label for="sample-end">END <span id="sample-end-val">100%</span></label>
+                    <input id="sample-end" type="range" min="5" max="100" value="100" />
+                  </div>
+                </div>
+                <div class="sample-row-3">
+                  <div class="knob-row">
+                    <label for="sample-fadein">FADE IN <span id="sample-fadein-val">0%</span></label>
+                    <input id="sample-fadein" type="range" min="0" max="50" value="0" />
+                  </div>
+                  <div class="knob-row">
+                    <label for="sample-fadeout">FADE OUT <span id="sample-fadeout-val">0%</span></label>
+                    <input id="sample-fadeout" type="range" min="0" max="50" value="0" />
+                  </div>
+                  <div class="knob-row">
+                    <label for="sample-fine">FINE <span id="sample-fine-val">0c</span></label>
+                    <input id="sample-fine" type="range" min="-100" max="100" step="1" value="0" />
+                  </div>
+                </div>
               </div>
-              <div class="knob-row">
-                <label for="sample-fadeout">FADE OUT <span id="sample-fadeout-val">0%</span></label>
-                <input id="sample-fadeout" type="range" min="0" max="50" value="0" />
+            </details>
+
+            <details class="fold-card">
+              <summary class="fold-summary">
+                <span>ENVELOPE (ADSR)</span>
+                <span class="fold-meta">Shape amplitude (%)</span>
+              </summary>
+              <div class="fold-body">
+                <div class="sample-adsr-grid">
+                  <div class="knob-row">
+                    <label for="sample-atk">A <span id="sample-atk-val">1%</span></label>
+                    <input id="sample-atk" type="range" min="0" max="100" value="1" />
+                  </div>
+                  <div class="knob-row">
+                    <label for="sample-dcy">D <span id="sample-dcy-val">70%</span></label>
+                    <input id="sample-dcy" type="range" min="0" max="100" value="70" />
+                  </div>
+                  <div class="knob-row">
+                    <label for="sample-sus">S <span id="sample-sus-val">100%</span></label>
+                    <input id="sample-sus" type="range" min="5" max="100" value="100" />
+                  </div>
+                  <div class="knob-row">
+                    <label for="sample-rel">R <span id="sample-rel-val">12%</span></label>
+                    <input id="sample-rel" type="range" min="0" max="100" value="12" />
+                  </div>
+                </div>
               </div>
-              <div class="knob-row">
-                <label for="sample-fine">FINE <span id="sample-fine-val">0c</span></label>
-                <input id="sample-fine" type="range" min="-100" max="100" step="1" value="0" />
+            </details>
+
+            <details class="fold-card sample-eq-panel">
+              <summary class="fold-summary">
+                <span>5-BAND EQ (VOCAL / SAMPLE)</span>
+                <span class="fold-meta">60Hz–12kHz (±12 dB · dbl-tap reset)</span>
+              </summary>
+              <div class="fold-body">
+                <div class="card-head-row" style="margin-bottom:4px;">
+                  <span class="hint-text">Per-track/lane EQ · bypassed when flat</span>
+                  <button id="btn-sample-eq-flat" class="btn-chip" type="button" title="Reset this track/sample EQ to flat (0 dB)">FLAT</button>
+                </div>
+                <div id="sample-eq" class="eq-grid" aria-label="5-band Vocal/Sample Equalizer"></div>
               </div>
-            </div>
-            <div class="sample-adsr-grid">
-              <div class="knob-row">
-                <label for="sample-atk">A <span id="sample-atk-val">1%</span></label>
-                <input id="sample-atk" type="range" min="0" max="100" value="1" />
-              </div>
-              <div class="knob-row">
-                <label for="sample-dcy">D <span id="sample-dcy-val">70%</span></label>
-                <input id="sample-dcy" type="range" min="0" max="100" value="70" />
-              </div>
-              <div class="knob-row">
-                <label for="sample-sus">S <span id="sample-sus-val">100%</span></label>
-                <input id="sample-sus" type="range" min="5" max="100" value="100" />
-              </div>
-              <div class="knob-row">
-                <label for="sample-rel">R <span id="sample-rel-val">12%</span></label>
-                <input id="sample-rel" type="range" min="0" max="100" value="12" />
-              </div>
-            </div>
-            <div class="sample-eq-panel">
-              <div class="card-head-row" style="margin-bottom:4px;">
-                <span class="strip-label">5-BAND EQ (VOCAL / SAMPLE)</span>
-                <button id="btn-sample-eq-flat" class="btn-chip" type="button" title="Reset this track/sample EQ to flat (0 dB)">FLAT</button>
-              </div>
-              <div id="sample-eq" class="eq-grid" aria-label="5-band Vocal/Sample Equalizer"></div>
-            </div>
+            </details>
           </div>
 
           <!-- Shared Sample Library -->
-          <div class="card sample-lib-card">
-            <div class="card-head-row">
-              <h3 class="sub-title" style="margin:0;">LIBRARY</h3>
-              <span id="sample-lib-stats" class="strip-label">0 clips · 0.00 MB</span>
+          <details class="fold-card sample-lib-card">
+            <summary class="fold-summary">
+              <span>LIBRARY</span>
+              <span id="sample-lib-stats" class="fold-meta">0 clips · 0.00 MB</span>
+            </summary>
+            <div class="fold-body">
+              <div id="sample-lib-list" class="sample-lib-list"></div>
             </div>
-            <div id="sample-lib-list" class="sample-lib-list"></div>
+          </details>
           </div>
         </section>
 
@@ -493,12 +525,16 @@
             </div>
           </div>
 
-          <div id="piano-toolbar" class="piano-toolbar">
-            <button id="btn-piano-gliss" class="btn-chip" type="button" title="Toggle slide/glissando vs tap">PLAY</button>
+          <div id="piano-toolbar" class="piano-toolbar keys-toolbar-compact">
+            <button id="btn-keys-strum-mode" class="btn-chip" type="button" title="Switch between Piano Keys and 6-string Guitar Strum swipe">STRUM</button>
             <button id="btn-keys-oct-lock" class="btn-chip active" type="button" title="Lock vertical scroll on keys so chords don't shift octaves">OCT LOCK</button>
-            <button id="btn-piano-arp" class="btn-chip" type="button" title="Live arpeggiator synced to BPM">ARP</button>
             <select id="keys-chord-select" class="compact-select" aria-label="One-tap chord mode"></select>
             <button id="btn-keys-split-chord" class="btn-chip" type="button" title="Lower keyboard single notes, upper keyboard chords">SPLIT UP</button>
+            <button id="btn-keys-opts-toggle" class="btn-chip" type="button" title="Show or hide extra keyboard options">OPTS ▾</button>
+          </div>
+          <div id="keys-extra-opts" class="piano-toolbar keys-extra-opts hidden">
+            <button id="btn-piano-gliss" class="btn-chip" type="button" title="Toggle slide/glissando vs tap">PLAY</button>
+            <button id="btn-piano-arp" class="btn-chip" type="button" title="Live arpeggiator synced to BPM">ARP</button>
             <button id="btn-touch-mono" class="btn-chip" type="button">POLY</button>
             <button id="btn-touch-vel" class="btn-chip active" type="button">TOUCH VEL</button>
             <button id="btn-scale-glow" class="btn-chip active" type="button">SCALE GLOW</button>
@@ -528,8 +564,13 @@
             <div id="keys-oct-scroller" class="keys-oct-scroller scroll-locked" aria-label="Vertical snapping octave keyboards"></div>
           </div>
 
+          <div id="strum-wrap" class="strum-wrap hidden" aria-label="Guitar Strum Swipe Pad">
+            <div id="strum-chord-bar" class="strum-chord-bar" aria-label="Scale degree chords"></div>
+            <div id="strum-strings" class="strum-strings" role="application" aria-label="Swipe across strings to strum chord"></div>
+          </div>
+
           <div id="live-pads-wrap" class="live-pads-wrap hidden"></div>
-          <p id="keys-hint" class="view-hint">Swipe or tap the <strong>O0–O7 rail</strong> on the left to snap between octaves (or unlock <strong>OCT LOCK</strong> to swipe keys directly).</p>
+          <p id="keys-hint" class="view-hint keys-hint-compact">Use <strong>O0–O7 rail</strong> to shift octaves · Tap <strong>STRUM</strong> for guitar swipe.</p>
         </section>
 
         <!-- PLAYER / PERFORMANCE FX VIEW -->
@@ -549,26 +590,37 @@
           <div id="perf-fx-grid" class="perf-fx-grid perf-fx-docked"></div>
 
           <div class="fx-cards">
-            <div class="card">
-              <div class="card-head-row">
-                <h3 class="sub-title" style="margin:0;">REVERB BUS</h3>
-                <div id="reverb-mode-btns" class="mode-switch"></div>
+            <details class="fold-card">
+              <summary class="fold-summary">
+                <span>REVERB BUS</span>
+                <span class="fold-meta">Mode · Mix (%) · Decay (s)</span>
+              </summary>
+              <div class="fold-body">
+                <div id="reverb-mode-btns" class="mode-switch" style="margin-bottom:8px;"></div>
+                <div id="reverb-controls" class="fx-grid-2"></div>
               </div>
-              <div id="reverb-controls" class="fx-grid-2"></div>
-            </div>
+            </details>
 
-            <div class="card">
-              <h3 class="sub-title" style="margin:0;">DUB DELAY BUS</h3>
-              <div id="delay-controls" class="fx-grid-2"></div>
-            </div>
-
-            <div class="card">
-              <div class="card-head-row">
-                <h3 class="sub-title" style="margin:0;">MODULATION &amp; VINYL</h3>
-                <div id="mod-mode-btns" class="mode-switch"></div>
+            <details class="fold-card">
+              <summary class="fold-summary">
+                <span>DUB DELAY BUS</span>
+                <span class="fold-meta">Mix (%) · Time (bt) · Fdbk (%) · Tone (Hz)</span>
+              </summary>
+              <div class="fold-body">
+                <div id="delay-controls" class="fx-grid-2"></div>
               </div>
-              <div id="mod-controls" class="fx-grid-2"></div>
-            </div>
+            </details>
+
+            <details class="fold-card">
+              <summary class="fold-summary">
+                <span>MODULATION &amp; VINYL</span>
+                <span class="fold-meta">Flanger / Phaser · Rate (Hz) · Vinyl (%)</span>
+              </summary>
+              <div class="fold-body">
+                <div id="mod-mode-btns" class="mode-switch" style="margin-bottom:8px;"></div>
+                <div id="mod-controls" class="fx-grid-2"></div>
+              </div>
+            </details>
           </div>
         </section>
 
@@ -584,18 +636,29 @@
 
           <div class="mix-grid" id="mixer-channels"></div>
 
-          <div class="card">
-            <div class="card-head-row">
-              <h3 class="sub-title" style="margin:0;">DRUM LANE MIXER (T1)</h3>
-              <button id="btn-drum-unmute-all" class="btn-chip" type="button">UNMUTE LANES</button>
+          <details class="fold-card">
+            <summary class="fold-summary">
+              <span>DRUM LANE MIXER (T1)</span>
+              <span class="fold-meta">Level (%) · Pan (L/C/R) · Mute</span>
+            </summary>
+            <div class="fold-body">
+              <div class="card-head-row" style="margin-bottom:8px;">
+                <span class="hint-text">Per-lane balance for drum kit</span>
+                <button id="btn-drum-unmute-all" class="btn-chip" type="button">UNMUTE LANES</button>
+              </div>
+              <div id="drum-mixer-lanes" class="drum-mix-grid"></div>
             </div>
-            <div id="drum-mixer-lanes" class="drum-mix-grid"></div>
-          </div>
+          </details>
 
-          <div class="card">
-            <h3 class="sub-title" style="margin:0;">MASTER OUTPUT</h3>
-            <div id="master-controls" class="fx-grid-1"></div>
-          </div>
+          <details class="fold-card">
+            <summary class="fold-summary">
+              <span>MASTER OUTPUT</span>
+              <span class="fold-meta">Master Volume (%)</span>
+            </summary>
+            <div class="fold-body">
+              <div id="master-controls" class="fx-grid-1"></div>
+            </div>
+          </details>
         </section>
 
         <!-- MIDI & SETTINGS VIEW -->
@@ -624,12 +687,6 @@
                 <select id="midi-output-select" class="compact-select full"></select>
               </div>
               <div id="midi-channel-grid" class="midi-channel-grid"></div>
-              <div class="btn-row wrap" style="margin-top:8px;">
-                <label class="btn-chip file-label">
-                  SEND .SYX
-                  <input id="input-import-syx" type="file" accept=".syx,application/octet-stream" hidden />
-                </label>
-              </div>
               <p class="card-note">Note: iOS Safari does not support Web MIDI natively. Use the standalone Web Audio synth directly on iPhone/iPad, or open this PWA in a Web MIDI browser app / desktop Chrome or Edge to drive external MIDI hardware.</p>
             </div>
 
@@ -703,17 +760,12 @@
       </div>
     </div>
 
-    <!-- Bottom Tab Navigation (8 tabs grouped by 4-stage workflow) -->
-    <nav class="tab-bar tab-bar-8 workflow-tabs" aria-label="Views">
-      <button class="tab-btn wf-s1" data-view="synth" type="button">
+    <!-- Bottom Tab Navigation (7 tabs grouped by 4-stage workflow) -->
+    <nav class="tab-bar tab-bar-7 workflow-tabs" aria-label="Views">
+      <button class="tab-btn wf-s1 wf-end" data-view="synth" type="button">
         <span class="wf-stage">1</span>
         <span class="tab-icon">∿</span>
         <span class="tab-label">SOUND</span>
-      </button>
-      <button class="tab-btn wf-s1 wf-end" data-view="sample" type="button">
-        <span class="wf-stage">&nbsp;</span>
-        <span class="tab-icon">◈</span>
-        <span class="tab-label">SMPL</span>
       </button>
       <button class="tab-btn active wf-s2" data-view="seq" type="button">
         <span class="wf-stage">2</span>
