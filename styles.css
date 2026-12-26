@@ -5187,7 +5187,7 @@ select.compact-select {
 
 .strum-fret-cell.is-open {
   background: rgba(255, 255, 255, 0.03);
-  border-right: 2px solid rgba(255, 255, 255, 0.28);
+  border-left: 2px solid rgba(255, 255, 255, 0.28);
 }
 
 .strum-fret-cell:last-child {

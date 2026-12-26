@@ -8,7 +8,7 @@ let autoStrumTimer = null;
 let autoStrumTick = 0;
 let autoStrumOn = false;
 let autoStrumPatternId = 'd-du';
-const FRET_OFFSETS = [0, 1, 2, 3]; // 4 fret columns: OPEN, +1, +2, +3 semitones
+const FRET_OFFSETS = [3, 2, 1, 0]; // Right-handed layout: F3 | F2 | F1 | OPEN (OPEN right under right thumb)
 
 // Standard guitar open tuning: E2 A2 D3 G3 B3 E4
 const GUITAR_OPEN = [40, 45, 50, 55, 59, 64];
@@ -218,12 +218,13 @@ export function renderStrumPad() {
   stringsEl.innerHTML = '';
   const weights = [3.6, 3.0, 2.5, 2.0, 1.6, 1.3];
 
+  // Fret header row (F3, F2, F1, OPEN)
   const headRow = document.createElement('div');
   headRow.className = 'strum-fret-head';
-  FRET_OFFSETS.forEach((off, fi) => {
+  FRET_OFFSETS.forEach((off) => {
     const lbl = document.createElement('span');
     lbl.className = 'strum-fret-lbl';
-    lbl.textContent = fi === 0 ? 'OPEN' : `F${off}`;
+    lbl.textContent = off === 0 ? 'OPEN' : `F${off}`;
     headRow.appendChild(lbl);
   });
   stringsEl.appendChild(headRow);
@@ -237,17 +238,18 @@ export function renderStrumPad() {
     row.dataset.strIdx = String(strIdx);
     row.style.setProperty('--sw', `${weights[strIdx] || 2}px`);
 
-    FRET_OFFSETS.forEach((off, fi) => {
+    FRET_OFFSETS.forEach((off) => {
+      const isOpen = off === 0;
       const cell = document.createElement('div');
-      cell.className = `strum-fret-cell ${fi === 0 ? 'is-open' : ''} ${isMuted ? 'is-muted' : ''}`;
+      cell.className = `strum-fret-cell ${isOpen ? 'is-open' : ''} ${isMuted ? 'is-muted' : ''}`;
       cell.dataset.strIdx = String(strIdx);
       cell.dataset.fret = String(off);
       if (isMuted) {
-        cell.innerHTML = fi === 0 ? `<span class="strum-str-note muted">${STRING_NAMES[strIdx]} ✕</span>` : '';
+        cell.innerHTML = isOpen ? `<span class="strum-str-note muted">${STRING_NAMES[strIdx]} ✕</span>` : '';
       } else {
         const n = Math.max(24, Math.min(96, baseNote + off));
         cell.dataset.note = String(n);
-        cell.innerHTML = `<span class="strum-str-note">${fi === 0 ? `${STRING_NAMES[strIdx]} · ` : ''}${midiToName(n)}</span>`;
+        cell.innerHTML = `<span class="strum-str-note">${isOpen ? `${STRING_NAMES[strIdx]} · ` : ''}${midiToName(n)}</span>`;
       }
       row.appendChild(cell);
     });
