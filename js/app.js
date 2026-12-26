@@ -94,6 +94,13 @@ import {
   initVocalUI,
   renderVocalRecorder
 } from './ui-vocal.js';
+import {
+  getCurrentChainStartBar,
+  initSongUI,
+  renderSongTimeline,
+  resetSongPlayhead,
+  updateSongPlayhead
+} from './ui-song.js';
 
 function buildChordNotesForMode(rootNote, modeId) {
   return buildChordNotesCore(state.scale, rootNote, modeId);
@@ -148,7 +155,7 @@ const activePointers = new Map();
 let fxLatch = false;
 let fxXyPopEnabled = true;
 let shiftActive = false;
-const stagedMutes = new Map();
+let stagedMutes = new Map();
 let saveTimer = null;
 let deferredInstallPrompt = null;
 let tapTimes = [];
@@ -611,14 +618,15 @@ function renderChainBar() {
     });
     slots.appendChild(btn);
   });
+  renderSongTimeline();
 }
 
 const sequencer = new Sequencer(
   audio,
   midi,
   () => state,
-  (stepIdx) => {
-    updatePlayingStepHighlight(stepIdx);
+  (stepIdx, chainPos) => {
+    updatePlayingStepHighlight(stepIdx, chainPos);
   },
   () => {
     let changed = false;
@@ -680,10 +688,11 @@ const display = new MiniDisplay(
   () => shiftActive
 );
 
-function updatePlayingStepHighlight(stepIdx) {
+function updatePlayingStepHighlight(stepIdx, chainPos = null) {
   document.querySelectorAll('.step-pad, .drum-step-cell, .step-key-btn').forEach((el) => {
     el.classList.toggle('playing', Number(el.dataset.step) === stepIdx);
   });
+  if (currentView === 'song') updateSongPlayhead(stepIdx, chainPos);
 }
 
 // --- Pattern & Track Rail ---
@@ -1055,8 +1064,13 @@ function triggerVocalTakesIfAudible(whenTime = audio.currentTime, patternIdx = s
   }
   state.vocalTakes.forEach((tk) => {
     if (tk.mute) return;
-    const scope = tk.patternIdx ?? 'all';
-    if (scope !== 'all' && Number(scope) !== patternIdx) return;
+    if (state.chainEnabled && typeof tk.startBar === 'number' && Number.isFinite(tk.startBar)) {
+      const curBar = getCurrentChainStartBar(state, sequencer.chainPos);
+      if (Math.abs(curBar - tk.startBar) > 0.05) return;
+    } else {
+      const scope = tk.patternIdx ?? 'all';
+      if (scope !== 'all' && Number(scope) !== patternIdx) return;
+    }
     const syncMode = tk.syncMode || 'cross';
     if (syncMode === 'cross' && audio.isVocalTakePlaying(tk.id)) return;
     const buf = audio.getSampleBuffer(tk.id);
@@ -2166,12 +2180,15 @@ function switchView(view) {
   currentView = view;
   const viewsEl = document.querySelector('.views');
   if (viewsEl) viewsEl.classList.toggle('seq-docked', view === 'seq');
+  const workspaceEl = document.querySelector('.workspace');
+  if (workspaceEl) workspaceEl.classList.toggle('song-focus', view === 'song');
   document.querySelectorAll('.view').forEach((el) => el.classList.toggle('active', el.id === `view-${view}`));
   document.querySelectorAll('.tab-btn').forEach((btn) => btn.classList.toggle('active', btn.dataset.view === view));
   if (view === 'seq') renderSeqView();
   if (view === 'synth') renderSynthView();
   if (view === 'sample') syncSamplerPanel();
   if (view === 'keys') { renderScaleControls(); syncKeysModeForTrack(); }
+  if (view === 'song') renderSongTimeline();
   if (view === 'fx') renderFxView();
   if (view === 'mix') renderMixer();
 }
@@ -2179,6 +2196,8 @@ function switchView(view) {
 function renderAll() {
   const viewsEl = document.querySelector('.views');
   if (viewsEl) viewsEl.classList.toggle('seq-docked', currentView === 'seq');
+  const workspaceEl = document.querySelector('.workspace');
+  if (workspaceEl) workspaceEl.classList.toggle('song-focus', currentView === 'song');
   $('bpm-val').textContent = String(state.bpm);
   $('swing-slider').value = String(state.swing || 0);
   $('swing-val').textContent = `${state.swing || 0}%`;
@@ -2505,6 +2524,23 @@ function bindEvents() {
   });
 
   // Song / Pattern Chain & Staged Mutes
+  $('btn-open-song-tab')?.addEventListener('click', () => {
+    switchView('song');
+    renderSkiffKnobs();
+  });
+  $('btn-song-view-chain')?.addEventListener('click', () => {
+    state.chainEnabled = !state.chainEnabled;
+    if (state.chainEnabled) sequencer.chainPos = 0;
+    scheduleSave();
+    renderChainBar();
+    showToast(state.chainEnabled ? 'SONG CHAIN ON' : 'SONG CHAIN OFF');
+  });
+  $('btn-song-view-add')?.addEventListener('click', () => {
+    $('btn-chain-add')?.click();
+  });
+  $('btn-song-view-clr')?.addEventListener('click', () => {
+    $('btn-chain-clr')?.click();
+  });
   $('btn-chain-toggle').addEventListener('click', () => {
     state.chainEnabled = !state.chainEnabled;
     if (state.chainEnabled) sequencer.chainPos = 0;
@@ -3089,6 +3125,8 @@ function bindEvents() {
     await saveSampleRecord(id, name, wavAb, 'audio/wav');
     const rec = sampleLibRecords.find((r) => r.id === id);
     if (rec) { rec.bytes = wavAb.byteLength; rec.duration = nextBuf.duration; }
+    const vt = Array.isArray(state.vocalTakes) ? state.vocalTakes.find((t) => t.id === id) : null;
+    if (vt) vt.duration = nextBuf.duration;
     if (label === 'Cropped') {
       targetObj.sampleStart = 0;
       targetObj.sampleEnd = 1;
@@ -3118,6 +3156,8 @@ function bindEvents() {
       await saveSampleRecord(id, name, wavAb, 'audio/wav');
       const rec = sampleLibRecords.find((r) => r.id === id);
       if (rec) { rec.bytes = wavAb.byteLength; rec.duration = prev.buffer.duration; }
+      const vt = Array.isArray(state.vocalTakes) ? state.vocalTakes.find((t) => t.id === id) : null;
+      if (vt) vt.duration = prev.buffer.duration;
       targetObj.sampleStart = prev.start;
       targetObj.sampleEnd = prev.end;
       scheduleSave();
@@ -3952,7 +3992,10 @@ function bindEvents() {
     $('btn-play').querySelector('.icon-play').textContent = '▶';
     $('btn-play').querySelector('.label').textContent = 'PLAY';
     clearTransientRuntime();
-    Object.assign(state, createDemoProject());
+    const keepTheme = state.theme;
+    Object.assign(state, createDemoProject(), { theme: keepTheme, chainEnabled: true });
+    sequencer.chainPos = 0;
+    resetSongPlayhead(0);
     currentPage = 0;
     selectedStepIdx = 0;
     saveProject(state);
@@ -4078,6 +4121,8 @@ initSamplesUI({
   audio,
   scheduleSave,
   getSelectedTrack,
+  getTargetSoundParams,
+  syncTrackAccent,
   playDrumLane,
   getSampleLibRecords: () => sampleLibRecords,
   setSampleLibRecords: (val) => { sampleLibRecords = val; },
@@ -4089,12 +4134,55 @@ initVocalUI({
   audio,
   scheduleSave,
   renderTrackList,
+  renderSeqView,
   getVocalTrack,
   getVocalViewMode: () => vocalViewMode,
   setVocalViewMode: (val) => { vocalViewMode = val; },
   getVocalArmPending: () => vocalArmPending,
   getVocalCountInBeat: () => vocalCountInBeat,
   getVocalRecorder: () => vocalRecorder
+});
+initSongUI({
+  state,
+  audio,
+  sequencer,
+  scheduleSave,
+  onJumpPattern: () => {
+    const maxPage = Math.max(0, Math.ceil((getCurrentPattern().length || 16) / 16) - 1);
+    if (currentPage > maxPage) currentPage = 0;
+    resetSongPlayhead(sequencer.chainPos);
+    renderPatternBar();
+    renderTrackList();
+    renderChainBar();
+    renderPageButtons();
+    renderSeqView();
+    renderSongTimeline();
+  },
+  onSelectTrack: () => {
+    renderTrackList();
+    renderSongTimeline();
+    renderSeqView();
+  },
+  onAddVocalTrack: () => {
+    addTrackOfType('vocal');
+    renderSongTimeline();
+  },
+  onEditVocalSample: (tk) => {
+    const vt = getVocalTrack();
+    if (vt) {
+      state.selectedTrack = vt.id;
+      vt.sampleName = tk.name || 'Vocal Take';
+      vt.sampleId = tk.id;
+      vt.sampleEnabled = true;
+    }
+    scheduleSave();
+    renderTrackList();
+    switchView('sample');
+    showToast(`Editing "${tk.name || 'Vocal Take'}" in Sample Lab`);
+  },
+  onChainChange: () => {
+    renderChainBar();
+  }
 });
 initMixerUI({
   state,

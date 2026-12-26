@@ -224,7 +224,7 @@ export class Sequencer {
       }
     });
 
-    this.uiQueue.push({ step: stepIdx, time });
+    this.uiQueue.push({ step: stepIdx, time, chainPos: this.chainPos });
   }
 
   _advanceStep(state, pattern) {
@@ -258,17 +258,19 @@ export class Sequencer {
       const now = this.audio.currentTime;
       let latest = this.displayStep;
       let latestTime = this.lastStepTime;
+      let latestChainPos = this.chainPos;
       while (this.uiQueue.length && this.uiQueue[0].time <= now + 0.01) {
         const ev = this.uiQueue.shift();
         latest = ev.step;
         latestTime = ev.time;
+        if (typeof ev.chainPos === 'number') latestChainPos = ev.chainPos;
       }
       if (latest !== this.displayStep) {
         this.displayStep = latest;
         this.lastStepTime = latestTime;
         const state = this.getState();
         this.lastStepDur = (60.0 / Math.max(40, state.bpm)) * 0.25;
-        if (typeof this.onStepUI === 'function') this.onStepUI(latest);
+        if (typeof this.onStepUI === 'function') this.onStepUI(latest, latestChainPos);
       }
       this.rafId = window.requestAnimationFrame(tick);
     };

@@ -194,6 +194,7 @@ export async function renderProjectToWavBlob(state, sampleBuffers) {
   const activeVocalEnds = new Map();
 
   let cursorTime = 0.04;
+  let cursorBar = 0;
   ptnIndices.forEach((ptnIdx) => {
     const pattern = state.patterns[ptnIdx];
     if (!pattern) return;
@@ -202,8 +203,12 @@ export async function renderProjectToWavBlob(state, sampleBuffers) {
       if (sIdx === 0 && vocalAudible && Array.isArray(state.vocalTakes) && state.vocalTakes.length > 0) {
         state.vocalTakes.forEach((tk) => {
           if (tk.mute) return;
-          const scope = tk.patternIdx ?? 'all';
-          if (scope !== 'all' && Number(scope) !== ptnIdx) return;
+          if (state.chainEnabled && typeof tk.startBar === 'number' && Number.isFinite(tk.startBar)) {
+            if (Math.abs(cursorBar - tk.startBar) > 0.05) return;
+          } else {
+            const scope = tk.patternIdx ?? 'all';
+            if (scope !== 'all' && Number(scope) !== ptnIdx) return;
+          }
           const syncMode = tk.syncMode || 'cross';
           const prevEnd = activeVocalEnds.get(tk.id) || 0;
           if (syncMode === 'cross' && cursorTime < prevEnd - 0.02) return;
@@ -276,6 +281,7 @@ export async function renderProjectToWavBlob(state, sampleBuffers) {
       const isEven = sIdx % 2 === 0;
       cursorTime += isEven ? sixteenth * (1 + swingAmt * 0.5) : sixteenth * (1 - swingAmt * 0.5);
     }
+    cursorBar += len / 16;
   });
 
   const rendered = await ctx.startRendering();

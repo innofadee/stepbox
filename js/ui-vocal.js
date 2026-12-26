@@ -104,7 +104,7 @@ export function renderVocalRecorder() {
       vt.sampleMode = 'gate';
       _ctx.setVocalViewMode('seq');
       _ctx.scheduleSave();
-      renderSeqView();
+      _ctx.renderSeqView();
       _ctx.renderTrackList();
       showToast(`Loaded "${tk.name}" into T7 Sampler — ready for Step Seq & Chop`);
     });

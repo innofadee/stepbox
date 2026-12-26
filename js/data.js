@@ -240,63 +240,96 @@ export function createDemoProject() {
   const tracks = createDefaultTracks();
   const patterns = PATTERN_NAMES.map((name) => createEmptyPattern(name, 16, tracks));
 
-  // Pattern A — Skiff-inspired 1-track drum kit + 5 synth layers (A minor)
+  // Helper for lush sustained chord steps (len in 16th steps)
+  const setChord = (arr, stepIdx, notes, vel = 0.62, len = 8) => {
+    if (stepIdx < 0 || stepIdx >= MAX_STEPS) return;
+    arr[stepIdx] = createStep(true, notes[0], vel, 100, 1, null, notes);
+    arr[stepIdx].len = len;
+  };
+
+  // EVA / NERV-inspired 4-pattern suite in E minor (134 BPM, tight cinematic drive)
+  // Pattern A — NERV Alert (tense ostinato, distant pulse)
   const pA = patterns[0];
   pA.length = 16;
   const dA = pA.tracks[0];
-  setSteps(dA[0], [0, 4, 8, 12, 14], 36, [0.95, 0.9, 0.95, 0.9, 0.65]); // Kick
-  setSteps(dA[1], [4, 12], 38, [0.85, 0.9]); // Snare
-  setSteps(dA[2], [4, 12], 39, [0.62, 0.68]); // Clap layer
-  setSteps(dA[3], [0, 2, 4, 6, 8, 10, 11, 12, 14, 15], 42, [0.7, 0.42, 0.72, 0.45, 0.7, 0.45, 0.55, 0.72, 0.5, 0.62], 95); // CH
-  setSteps(dA[4], [6, 14], 46, [0.58, 0.64], 88); // OH
-  setSteps(dA[5], [3, 9, 15], 48, [0.62, 0.58, 0.68], 85); // Perc
+  setSteps(dA[0], [0, 6, 12], 36, [0.92, 0.72, 0.85]); // Heavy pulse kick
+  setSteps(dA[3], [0, 2, 4, 6, 8, 10, 12, 14], 42, [0.5, 0.34, 0.48, 0.34, 0.5, 0.34, 0.52, 0.38]); // Ticking clock hats
+  setSteps(dA[5], [3, 7, 11, 15], 48, [0.52, 0.48, 0.56, 0.62]); // Metallic radar perc
+  setSteps(pA.tracks[1], [0, 2, 4, 6, 8, 10, 12, 14], [40, 40, 40, 40, 40, 40, 41, 40], [0.84, 0.62, 0.78, 0.62, 0.86, 0.62, 0.88, 0.72]); // Urgent E2-F2 tension pedal
+  setSteps(pA.tracks[2], [0, 6, 12], [64, 65, 64], [0.68, 0.62, 0.72]); // Alarm stabs (E4-F4)
+  setChord(pA.tracks[3], 0, [52, 55, 59, 64], 0.62, 16); // Dark sustained Em
 
-  setSteps(pA.tracks[1], [0, 3, 6, 8, 10, 14], [45, 45, 48, 43, 45, 50], [0.92, 0.72, 0.82, 0.85, 0.76, 0.84]); // Bass
-  setSteps(pA.tracks[2], [2, 7, 10, 13], [69, 72, 67, 64], [0.72, 0.66, 0.78, 0.68], 85); // Keys
-  // Pad chords (Am7 -> Gmaj)
-  pA.tracks[3][0] = createStep(true, 57, 0.62, 100, 1, null, [57, 60, 64, 67]);
-  pA.tracks[3][8] = createStep(true, 55, 0.58, 100, 1, null, [55, 59, 62, 67]);
-
-  // Pattern B — variation
+  // Pattern B — Decisive Battle (driving timpani-like snare/kick cadence)
   const pB = patterns[1];
   pB.length = 16;
   const dB = pB.tracks[0];
-  setSteps(dB[0], [0, 3, 6, 8, 12, 15], 36, [0.95, 0.75, 0.82, 0.92, 0.9, 0.72]);
-  setSteps(dB[1], [4, 12, 15], 38, [0.88, 0.92, 0.52], 90);
-  setSteps(dB[2], [4, 11, 12], 39, [0.7, 0.5, 0.72]);
-  setSteps(dB[3], [0, 2, 4, 6, 7, 8, 10, 12, 14], 42, [0.75, 0.45, 0.72, 0.48, 0.62, 0.72, 0.45, 0.75, 0.55]);
-  setSteps(dB[4], [2, 10], 46, [0.6, 0.62]);
-  setSteps(dB[5], [5, 7, 13], 48, [0.66, 0.52, 0.7]);
+  setSteps(dB[0], [0, 3, 6, 8, 10, 12], 36, [0.98, 0.78, 0.88, 0.94, 0.76, 0.92]); // Militaristic kick
+  setSteps(dB[1], [4, 7, 12, 14, 15], 38, [0.9, 0.62, 0.94, 0.7, 0.82]); // March snare cadence
+  setSteps(dB[2], [4, 12], 39, [0.64, 0.7]); // Tight snap layer
+  setSteps(dB[3], [0, 2, 4, 6, 8, 10, 12, 14], 42, [0.74, 0.44, 0.72, 0.46, 0.74, 0.44, 0.76, 0.52]);
+  setSteps(dB[4], [6, 14], 46, [0.58, 0.66]);
+  setSteps(dB[5], [2, 5, 9, 13], 48, [0.66, 0.58, 0.7, 0.64]); // Tom accents
+  setSteps(pB.tracks[1], [0, 2, 3, 6, 8, 10, 12, 14, 15], [40, 52, 40, 43, 40, 48, 47, 45, 47], [0.95, 0.7, 0.82, 0.86, 0.94, 0.84, 0.9, 0.82, 0.9]); // Driving octave bass
+  setSteps(pB.tracks[2], [0, 3, 6, 8, 11, 14], [76, 79, 76, 71, 72, 71], [0.8, 0.72, 0.82, 0.76, 0.84, 0.78]); // Sharp brassy motif
+  setChord(pB.tracks[3], 0, [52, 55, 59, 64], 0.66, 8);  // Em
+  setChord(pB.tracks[3], 8, [48, 52, 55, 59], 0.64, 8);  // Cmaj7
 
-  setSteps(pB.tracks[1], [0, 2, 6, 8, 11, 14], [45, 48, 50, 43, 48, 45], 0.84);
-  setSteps(pB.tracks[2], [0, 5, 9, 12, 14], [64, 67, 72, 69, 67], 0.72, 88);
-  setSteps(pB.tracks[3], [0, 6, 12], [57, 60, 55], 0.64);
+  // Pattern C — EVA Launch (heroic half-time climb C -> D -> Em)
+  const pC = patterns[2];
+  pC.length = 16;
+  const dC = pC.tracks[0];
+  setSteps(dC[0], [0, 8, 14], 36, [0.96, 0.94, 0.76]);
+  setSteps(dC[1], [4, 12], 38, [0.84, 0.9]);
+  setSteps(dC[3], [0, 4, 8, 12, 14, 15], 42, [0.6, 0.52, 0.64, 0.56, 0.66, 0.72]);
+  setSteps(dC[4], [4, 12], 46, [0.58, 0.62]);
+  setSteps(dC[5], [6, 10, 14, 15], 48, [0.6, 0.66, 0.72, 0.78]);
+  setSteps(pC.tracks[1], [0, 4, 8, 12, 14], [48, 48, 50, 52, 50], [0.9, 0.8, 0.92, 0.94, 0.84]);
+  pC.tracks[1][0].len = 3;
+  pC.tracks[1][8].len = 3;
+  setSteps(pC.tracks[2], [0, 4, 8, 10, 12, 14], [72, 74, 76, 79, 83, 79], [0.76, 0.72, 0.82, 0.78, 0.86, 0.76]);
+  setChord(pC.tracks[3], 0, [48, 52, 55, 60], 0.66, 8);  // C
+  setChord(pC.tracks[3], 8, [50, 54, 57, 62], 0.68, 8);  // D
+
+  // Pattern D — Synchronization Climax (urgent snare roll + B7 turnaround)
+  const pD = patterns[3];
+  pD.length = 16;
+  const dD = pD.tracks[0];
+  setSteps(dD[0], [0, 2, 4, 6, 8, 10, 12, 14], 36, [0.98, 0.78, 0.92, 0.78, 0.98, 0.8, 0.96, 0.88]);
+  setSteps(dD[1], [4, 8, 12, 13, 14, 15], 38, [0.9, 0.72, 0.88, 0.74, 0.86, 0.98]); // Snare build roll
+  setSteps(dD[2], [4, 12, 15], 39, [0.72, 0.78, 0.84]);
+  setSteps(dD[3], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 42, [0.72, 0.4, 0.6, 0.42, 0.74, 0.42, 0.62, 0.44, 0.76, 0.44, 0.64, 0.46, 0.8, 0.56, 0.72, 0.84]);
+  setSteps(dD[5], [3, 7, 11, 15], 48, [0.72, 0.76, 0.8, 0.88]);
+  setSteps(pD.tracks[1], [0, 2, 4, 6, 8, 10, 12, 14, 15], [40, 52, 43, 55, 47, 47, 47, 48, 47], [0.96, 0.78, 0.92, 0.78, 0.96, 0.84, 0.98, 0.9, 0.94]);
+  setSteps(pD.tracks[2], [0, 4, 8, 11, 12, 14], [76, 79, 83, 81, 78, 75], [0.84, 0.8, 0.88, 0.82, 0.86, 0.9]); // Dramatic B7 tension descent
+  setChord(pD.tracks[3], 0, [52, 55, 59, 64], 0.66, 6);  // Em
+  setChord(pD.tracks[3], 6, [48, 52, 55, 59], 0.66, 4);  // Cmaj7
+  setChord(pD.tracks[3], 10, [47, 51, 54, 57], 0.7, 6);  // B7 dramatic resolve
 
   return {
     version: 2,
     theme: 'eva01',
-    bpm: 118,
+    bpm: 134,
     bpmLock: false,
-    swing: 12,
-    humanize: 18,
+    swing: 6,
+    humanize: 10,
     currentPattern: 0,
     selectedTrack: 0,
     chainEnabled: false,
-    chain: [0, 0, 1, 0],
+    chain: [0, 1, 2, 3],
     stagedMutesMode: false,
-    scale: { root: 9, type: 'minor', octave: 3 },
+    scale: { root: 4, type: 'minor', octave: 3 },
     fx: {
-      master: 0.84,
+      master: 0.86,
       reverbMode: 'hall', // 'room' | 'spring' | 'hall'
-      reverbMix: 0.28,
-      reverbDecay: 2.3,
-      delayMix: 0.24,
-      delayTime: 0.375,
-      delayFeedback: 0.44,
-      delayFilter: 2400,
+      reverbMix: 0.32,
+      reverbDecay: 2.9,
+      delayMix: 0.2,
+      delayTime: 0.25,
+      delayFeedback: 0.36,
+      delayFilter: 3200,
       modMode: 'off', // 'off' | 'flanger' | 'phaser'
-      modMix: 0.38,
-      modRate: 0.45,
+      modMix: 0.36,
+      modRate: 0.42,
       vinylAmount: 0.0
     },
     midi: {

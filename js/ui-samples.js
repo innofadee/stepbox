@@ -14,7 +14,7 @@ export function initSamplesUI(ctx) {
 }
 
 export function getActiveSampleId(track = _ctx.getSelectedTrack()) {
-  const targetObj = getTargetSoundParams(track);
+  const targetObj = _ctx.getTargetSoundParams(track);
   return targetObj?.sampleId || getSampleKeyForTrack(track);
 }
 
@@ -35,7 +35,7 @@ export function renderSampleDrumLanes(track) {
       track.selectedLane = idx;
       haptic(8);
       _ctx.playDrumLane(track, idx, 0.9, false);
-      syncTrackAccent();
+      _ctx.syncTrackAccent();
       syncSamplerPanel();
     });
     bar.appendChild(chip);
@@ -89,7 +89,7 @@ export function renderSampleLibrary() {
 
     row.querySelector('[data-act="map"]').addEventListener('click', () => {
       const tr = _ctx.getSelectedTrack();
-      const targetObj = getTargetSoundParams(tr);
+      const targetObj = _ctx.getTargetSoundParams(tr);
       targetObj.sampleId = rec.id;
       targetObj.sampleName = rec.name;
       if (!tr.isDrum) {
@@ -156,9 +156,9 @@ export function renderSampleLibrary() {
 
 export function syncSamplerPanel() {
   const track = _ctx.getSelectedTrack();
-  syncTrackAccent();
+  _ctx.syncTrackAccent();
   renderSampleDrumLanes(track);
-  const targetObj = getTargetSoundParams(track);
+  const targetObj = _ctx.getTargetSoundParams(track);
   const key = getActiveSampleId(track);
   const buf = _ctx.audio.getSampleBuffer(key);
   const meta = _ctx.audio.getSampleMeta(key);

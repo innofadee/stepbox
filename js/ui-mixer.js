@@ -1,4 +1,5 @@
 import { $ } from './ui-core.js';
+import { renderKnobGroup } from './ui-fx.js';
 
 let _ctx = null;
 export function initMixerUI(ctx) {
