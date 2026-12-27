@@ -5434,6 +5434,34 @@ select.compact-select {
   width: 3.1%;
 }
 
+.step-pad.dragging-step {
+  opacity: 0.55;
+  transform: scale(0.94);
+  border-style: dashed;
+}
+
+.step-pad.drop-target {
+  box-shadow: 0 0 0 2px var(--accent), 0 0 12px color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel-2));
+}
+
+.step-drag-ghost {
+  position: fixed;
+  z-index: 999;
+  pointer-events: none;
+  transform: translate(-50%, -125%) scale(1.06);
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: #0b0813;
+  background: var(--tc, var(--accent));
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5), 0 0 16px color-mix(in srgb, var(--tc, var(--accent)) 65%, transparent);
+  white-space: nowrap;
+}
+
 /* ============================================
    SONG CLICKABLE VOCAL PROMPT
    ============================================ */

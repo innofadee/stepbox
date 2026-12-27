@@ -103,7 +103,9 @@ import {
   updateSongPlayhead
 } from './ui-song.js';
 import {
+  fireAutoStrumStepFromSeq,
   initKeysUI,
+  isAutoStrumOn,
   renderStrumPad,
   stopAutoStrum
 } from './ui-keys.js';
@@ -676,6 +678,9 @@ const sequencer = new Sequencer(
     }
   },
   (stepIdx, time) => {
+    if (isAutoStrumOn() && stepIdx % 2 === 0 && currentView === 'keys' && keysStrumMode) {
+      fireAutoStrumStepFromSeq(time);
+    }
     if (stepIdx === 0) {
       if (vocalArmPending && vocalRecorder && vocalRecorder.state === 'inactive') {
         vocalArmPending = false;
@@ -1312,6 +1317,27 @@ function renderDrumMatrix(track) {
   });
 }
 
+let lastSeqTapIdx = -1;
+let lastSeqTapTime = 0;
+let stepDragGhost = null;
+function hideStepDragGhost() {
+  if (stepDragGhost) {
+    stepDragGhost.remove();
+    stepDragGhost = null;
+  }
+}
+function showStepDragGhost(label, color, x, y) {
+  if (!stepDragGhost) {
+    stepDragGhost = document.createElement('div');
+    stepDragGhost.className = 'step-drag-ghost';
+    document.body.appendChild(stepDragGhost);
+  }
+  stepDragGhost.textContent = label;
+  stepDragGhost.style.setProperty('--tc', color || 'var(--accent)');
+  stepDragGhost.style.left = `${Math.round(x)}px`;
+  stepDragGhost.style.top = `${Math.round(y)}px`;
+}
+
 function renderMelodicGrid(track) {
   const grid = $('step-grid');
   grid.innerHTML = '';
@@ -1364,71 +1390,142 @@ function renderMelodicGrid(track) {
 
     let pressTimer = null;
     let longPressed = false;
+    let moveDragging = false;
+    let moveTargetIdx = -1;
     let dragMode = ''; // '' | 'vel' | 'len'
     let startX = 0;
     let startY = 0;
     let startVel = step.velocity || 0.85;
     let lastLen = lenNum;
+    let isDoubleTapHold = false;
+
     pad.addEventListener('pointerdown', (e) => {
       audio.unlock();
       longPressed = false;
+      moveDragging = false;
+      moveTargetIdx = -1;
       dragMode = '';
       startX = e.clientX;
       startY = e.clientY;
       startVel = step.velocity || 0.85;
       lastLen = Number(step.len) || 1;
-      pressTimer = window.setTimeout(() => {
-        longPressed = true;
-        pad.classList.add('vel-dragging');
-        pad.setPointerCapture?.(e.pointerId);
-        selectedStepIdx = idx;
-        renderStepEditor();
-        showToast('↑/↓ VEL · → LEN (1/16 snap)');
-      }, 240);
+      const now = performance.now();
+      isDoubleTapHold = (lastSeqTapIdx === idx && (now - lastSeqTapTime) <= 360);
+      lastSeqTapIdx = idx;
+      lastSeqTapTime = now;
+
+      if (isDoubleTapHold && step.active) {
+        pressTimer = window.setTimeout(() => {
+          longPressed = true;
+          pad.classList.add('vel-dragging');
+          pad.setPointerCapture?.(e.pointerId);
+          selectedStepIdx = idx;
+          renderStepEditor();
+          showToast('↑/↓ VEL · → LEN (1/16 snap)');
+        }, 180);
+      }
     });
+
     pad.addEventListener('pointermove', (e) => {
-      if (!longPressed) return;
-      e.preventDefault();
       const dx = e.clientX - startX;
       const dy = startY - e.clientY;
-      if (!dragMode && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
-        dragMode = Math.abs(dx) > Math.abs(dy) ? 'len' : 'vel';
-      }
-      if (dragMode === 'len') {
-        const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('.step-pad');
-        if (hit && hit.dataset.step !== undefined) {
-          const targetIdx = Number(hit.dataset.step);
-          const nextLen = Math.max(1, Math.min(8, targetIdx - idx + 1));
-          if (nextLen !== lastLen) {
-            lastLen = nextLen;
-            step.active = true;
-            step.len = nextLen;
-            steps[idx] = step;
-            if ($('step-len-val')) $('step-len-val').textContent = `${nextLen} ST`;
-            document.querySelectorAll('.step-pad').forEach((el) => {
-              const sIdx = Number(el.dataset.step);
-              el.classList.toggle('is-tied', sIdx > idx && sIdx < idx + nextLen && !(steps[sIdx]?.active));
-            });
-            showToast(`Step ${String(idx + 1).padStart(2, '0')} LEN: ${nextLen}/16`);
+
+      // Double-tap + hold: adjust VEL (up/down) or LEN (right)
+      if (longPressed) {
+        e.preventDefault();
+        if (!dragMode && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
+          dragMode = Math.abs(dx) > Math.abs(dy) ? 'len' : 'vel';
+        }
+        if (dragMode === 'len') {
+          const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('.step-pad');
+          if (hit && hit.dataset.step !== undefined) {
+            const targetIdx = Number(hit.dataset.step);
+            const nextLen = Math.max(1, Math.min(8, targetIdx - idx + 1));
+            if (nextLen !== lastLen) {
+              lastLen = nextLen;
+              step.active = true;
+              step.len = nextLen;
+              steps[idx] = step;
+              if ($('step-len-val')) $('step-len-val').textContent = `${nextLen} ST`;
+              document.querySelectorAll('.step-pad').forEach((el) => {
+                const sIdx = Number(el.dataset.step);
+                el.classList.toggle('is-tied', sIdx > idx && sIdx < idx + nextLen && !(steps[sIdx]?.active));
+              });
+              showToast(`Step ${String(idx + 1).padStart(2, '0')} LEN: ${nextLen}/16`);
+            }
           }
+          return;
+        }
+        if (dragMode === 'vel' || !dragMode) {
+          const nextVel = Math.max(0.1, Math.min(1.0, startVel + dy / 140));
+          step.velocity = Number(nextVel.toFixed(2));
+          const fill = pad.querySelector('.step-vel-fill');
+          if (fill) fill.style.width = `${Math.round(step.velocity * 100)}%`;
+          if ($('step-vel')) $('step-vel').value = String(Math.round(step.velocity * 100));
+          if ($('step-vel-val')) $('step-vel-val').textContent = `${Math.round(step.velocity * 100)}%`;
+          showToast(`Step ${String(idx + 1).padStart(2, '0')} VEL: ${Math.round(step.velocity * 100)}%`);
         }
         return;
       }
-      if (dragMode === 'vel' || !dragMode) {
-        const nextVel = Math.max(0.1, Math.min(1.0, startVel + dy / 140));
-        step.velocity = Number(nextVel.toFixed(2));
-        const fill = pad.querySelector('.step-vel-fill');
-        if (fill) fill.style.width = `${Math.round(step.velocity * 100)}%`;
-        if ($('step-vel')) $('step-vel').value = String(Math.round(step.velocity * 100));
-        if ($('step-vel-val')) $('step-vel-val').textContent = `${Math.round(step.velocity * 100)}%`;
-        showToast(`Step ${String(idx + 1).padStart(2, '0')} VEL: ${Math.round(step.velocity * 100)}%`);
+
+      // Simple immediate drag & drop to MOVE/SWAP an active note to another step
+      if (step.active && !isDoubleTapHold && Math.hypot(dx, dy) > 12) {
+        if (!moveDragging) {
+          moveDragging = true;
+          if (pressTimer) { window.clearTimeout(pressTimer); pressTimer = null; }
+          pad.classList.add('dragging-step');
+          pad.setPointerCapture?.(e.pointerId);
+          haptic(6);
+        }
+        e.preventDefault();
+        showStepDragGhost(formatStepNotes(step, track.defaultNote), track.color, e.clientX, e.clientY);
+        const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('.step-pad');
+        const nextTarget = hit && hit.dataset.step !== undefined ? Number(hit.dataset.step) : -1;
+        if (nextTarget !== moveTargetIdx) {
+          moveTargetIdx = nextTarget;
+          document.querySelectorAll('.step-pad').forEach((el) => {
+            el.classList.toggle('drop-target', Number(el.dataset.step) === moveTargetIdx && moveTargetIdx !== idx);
+          });
+        }
       }
     });
-    const cancel = () => { if (pressTimer) { window.clearTimeout(pressTimer); pressTimer = null; } };
-    pad.addEventListener('pointerleave', () => { if (!longPressed) cancel(); });
-    pad.addEventListener('pointercancel', () => { cancel(); pad.classList.remove('vel-dragging'); });
+
+    const cancel = () => {
+      if (pressTimer) { window.clearTimeout(pressTimer); pressTimer = null; }
+    };
+    pad.addEventListener('pointerleave', () => { if (!longPressed && !moveDragging) cancel(); });
+    pad.addEventListener('pointercancel', () => {
+      cancel();
+      hideStepDragGhost();
+      pad.classList.remove('vel-dragging', 'dragging-step');
+      document.querySelectorAll('.step-pad.drop-target').forEach((el) => el.classList.remove('drop-target'));
+      moveDragging = false;
+      moveTargetIdx = -1;
+    });
     pad.addEventListener('pointerup', (e) => {
       cancel();
+      if (moveDragging) {
+        moveDragging = false;
+        hideStepDragGhost();
+        pad.classList.remove('dragging-step');
+        if (pad.hasPointerCapture?.(e.pointerId)) pad.releasePointerCapture(e.pointerId);
+        document.querySelectorAll('.step-pad.drop-target').forEach((el) => el.classList.remove('drop-target'));
+        if (moveTargetIdx >= 0 && moveTargetIdx !== idx) {
+          pushUndo();
+          const srcStep = steps[idx];
+          const dstStep = steps[moveTargetIdx] || createStep(false, track.defaultNote, 0.85, 100);
+          steps[moveTargetIdx] = { ...srcStep };
+          steps[idx] = { ...dstStep };
+          selectedStepIdx = moveTargetIdx;
+          scheduleSave();
+          renderMelodicGrid(track);
+          renderStepEditor();
+          renderPatternBar();
+          showToast(dstStep.active ? `Swapped ST ${String(idx + 1).padStart(2, '0')} ↔ ${String(moveTargetIdx + 1).padStart(2, '0')}` : `Moved ST ${String(idx + 1).padStart(2, '0')} → ${String(moveTargetIdx + 1).padStart(2, '0')}`);
+        }
+        moveTargetIdx = -1;
+        return;
+      }
       if (longPressed) {
         pad.classList.remove('vel-dragging');
         if (pad.hasPointerCapture?.(e.pointerId)) pad.releasePointerCapture(e.pointerId);
@@ -1438,6 +1535,14 @@ function renderMelodicGrid(track) {
         renderMelodicGrid(track);
         renderStepEditor();
         renderPatternBar();
+        return;
+      }
+      // Double-tap release on active step: select it for editing without toggling it off
+      if (isDoubleTapHold && step.active) {
+        selectedStepIdx = idx;
+        renderMelodicGrid(track);
+        renderStepEditor();
+        showToast(`Selected ST ${String(idx + 1).padStart(2, '0')} for edit`);
         return;
       }
       const turningOn = !step.active;
@@ -2163,24 +2268,30 @@ function renderPianoRow(board, startOctave) {
       if (liveArpEnabled) liveArpHeld.clear();
     }
     el.classList.add('pressed');
-    if (pointerId !== undefined) {
-      activePointers.set(pointerId, {
-        el,
-        note,
-        notes: chordNotes,
-        midiChannel: track.midiChannel,
-        midiTune: track.tune || 0,
-        midiOn: Boolean(track.midiEnabled)
-      });
-    }
+    const recDownMs = performance.now();
+    let recInfo = null;
 
     if (liveArpEnabled && !track.isDrum) {
+      if (pointerId !== undefined) {
+        activePointers.set(pointerId, {
+          el, note, notes: chordNotes,
+          midiChannel: track.midiChannel, midiTune: track.tune || 0, midiOn: Boolean(track.midiEnabled),
+          recInfo: null
+        });
+      }
       chordNotes.forEach((n) => liveArpHeld.add(n));
       startLiveArp();
       return;
     }
 
     if (track.isDrum) {
+      if (pointerId !== undefined) {
+        activePointers.set(pointerId, {
+          el, note, notes: chordNotes,
+          midiChannel: track.midiChannel, midiTune: track.tune || 0, midiOn: Boolean(track.midiEnabled),
+          recInfo: null
+        });
+      }
       playDrumLane(track, track.selectedLane || 0, vel, true);
       return;
     }
@@ -2196,13 +2307,18 @@ function renderPianoRow(board, startOctave) {
       }
     });
     if (isRecording) {
-      const ptnLen = getCurrentPattern().length || 16;
+      const ptnIdx = state.currentPattern;
+      const ptn = getCurrentPattern();
+      const ptnLen = ptn.length || 16;
       const snapped = sequencer.isPlaying ? sequencer.getNearestStep(ptnLen) : -1;
       const targetStep = snapped >= 0 ? snapped : selectedStepIdx;
-      const recKey = `${state.currentPattern}:${track.id}:${targetStep}`;
-      const nowMs = performance.now();
-      const existing = getCurrentPattern().tracks[track.id][targetStep];
-      const shouldMerge = existing?.active && recKey === lastLiveRecKey && (nowMs - lastLiveRecTime) <= 280;
+      const recKey = `${ptnIdx}:${track.id}:${targetStep}`;
+      const existing = ptn.tracks[track.id][targetStep];
+      // Merge if another key is ALSO currently held on this step, OR pressed within 280ms
+      const hasHeldOnSameStep = [...activePointers.values()].some(
+        (p) => p.recInfo && p.recInfo.ptnIdx === ptnIdx && p.recInfo.trackId === track.id && p.recInfo.stepIdx === targetStep
+      );
+      const shouldMerge = existing?.active && (hasHeldOnSameStep || (recKey === lastLiveRecKey && (recDownMs - lastLiveRecTime) <= 280));
       pushUndo();
       let mergedNotes = [...chordNotes];
       if (shouldMerge) {
@@ -2210,13 +2326,26 @@ function renderPianoRow(board, startOctave) {
       }
       const stepObj = createStep(true, mergedNotes[0], shouldMerge ? Math.max(existing.velocity || vel, vel) : vel, 100);
       if (mergedNotes.length > 1) stepObj.notes = mergedNotes;
-      getCurrentPattern().tracks[track.id][targetStep] = stepObj;
+      if (shouldMerge && existing.len > 1) stepObj.len = existing.len;
+      ptn.tracks[track.id][targetStep] = stepObj;
+      recInfo = { ptnIdx, trackId: track.id, stepIdx: targetStep, downMs: recDownMs };
       lastLiveRecKey = recKey;
-      lastLiveRecTime = nowMs;
+      lastLiveRecTime = recDownMs;
       selectedStepIdx = targetStep;
       scheduleSave();
       renderSeqView();
       renderPatternBar();
+    }
+    if (pointerId !== undefined) {
+      activePointers.set(pointerId, {
+        el,
+        note,
+        notes: chordNotes,
+        midiChannel: track.midiChannel,
+        midiTune: track.tune || 0,
+        midiOn: Boolean(track.midiEnabled),
+        recInfo
+      });
     }
   };
 
@@ -2224,6 +2353,26 @@ function renderPianoRow(board, startOctave) {
     const rec = activePointers.get(pointerId);
     if (!rec) return;
     activePointers.delete(pointerId);
+
+    // Finalize recorded gate length (long notes) based on how long the key was actually held
+    if (rec.recInfo) {
+      const { ptnIdx, trackId, stepIdx, downMs } = rec.recInfo;
+      const ptn = state.patterns[ptnIdx];
+      const stepObj = ptn?.tracks?.[trackId]?.[stepIdx];
+      if (stepObj && stepObj.active) {
+        const sixteenthMs = (60000 / Math.max(40, state.bpm || 118)) * 0.25;
+        const heldSteps = (performance.now() - downMs) / sixteenthMs;
+        if (heldSteps >= 1.35) {
+          const nextLen = Math.min(8, Math.max(1, Math.round(heldSteps)));
+          if (nextLen > (stepObj.len || 1)) {
+            stepObj.len = nextLen;
+            scheduleSave();
+            if (currentView === 'seq') renderSeqView();
+          }
+        }
+      }
+    }
+
     const relNotes = Array.isArray(rec.notes) && rec.notes.length ? rec.notes : [rec.note];
     if (!pianoHold) {
       rec.el.classList.remove('pressed');
@@ -2236,10 +2385,15 @@ function renderPianoRow(board, startOctave) {
     }
   };
 
+  let panTapStart = null;
   board.onpointerdown = (e) => {
-    if (!keysOctLock) return; // In PAN mode, allow free 2D XY scrolling without playing notes
     const target = e.target.closest('.piano-key');
     if (!target) return;
+    if (!keysOctLock) {
+      // In PAN mode: short tap (<10px move) still plays the note; drag pans smoothly!
+      panTapStart = { el: target, x: e.clientX, y: e.clientY, pointerId: e.pointerId, moved: false };
+      return;
+    }
     if (pianoGlissEnabled) {
       e.preventDefault();
       board.setPointerCapture?.(e.pointerId);
@@ -2248,6 +2402,12 @@ function renderPianoRow(board, startOctave) {
   };
 
   board.onpointermove = (e) => {
+    if (!keysOctLock && panTapStart && panTapStart.pointerId === e.pointerId) {
+      if (Math.hypot(e.clientX - panTapStart.x, e.clientY - panTapStart.y) > 10) {
+        panTapStart.moved = true;
+      }
+      return;
+    }
     if (!pianoGlissEnabled || !activePointers.has(e.pointerId)) return;
     const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('.piano-key');
     const prev = activePointers.get(e.pointerId);
@@ -2262,8 +2422,23 @@ function renderPianoRow(board, startOctave) {
     }
   };
 
-  board.onpointerup = (e) => releasePianoKey(e.pointerId);
-  board.onpointercancel = (e) => releasePianoKey(e.pointerId);
+  board.onpointerup = (e) => {
+    if (!keysOctLock && panTapStart && panTapStart.pointerId === e.pointerId) {
+      const tap = panTapStart;
+      panTapStart = null;
+      if (!tap.moved) {
+        triggerPianoKey(tap.el, tap.y, tap.pointerId);
+        window.setTimeout(() => releasePianoKey(tap.pointerId), 160);
+      }
+      return;
+    }
+    releasePianoKey(e.pointerId);
+  };
+  board.onpointercancel = (e) => {
+    if (panTapStart?.pointerId === e.pointerId) panTapStart = null;
+    releasePianoKey(e.pointerId);
+  };
+  board.onlostpointercapture = (e) => releasePianoKey(e.pointerId);
 }
 
 function renderKeyboard() {

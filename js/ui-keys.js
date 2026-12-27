@@ -40,9 +40,20 @@ export function initKeysUI(ctx) {
   _ctx = ctx;
 }
 
+export function isAutoStrumOn() {
+  return autoStrumOn;
+}
+
+let _externalTickFn = null;
+export function fireAutoStrumStepFromSeq(whenTime = null) {
+  if (!autoStrumOn || typeof _externalTickFn !== 'function') return;
+  _externalTickFn(whenTime);
+}
+
 export function stopAutoStrum() {
   autoStrumOn = false;
   autoStrumTick = 0;
+  _externalTickFn = null;
   if (autoStrumTimer !== null) {
     window.clearTimeout(autoStrumTimer);
     autoStrumTimer = null;
@@ -140,41 +151,51 @@ export function renderStrumPad() {
   autoBtn.className = `btn-chip strum-auto-btn ${autoStrumOn ? 'active' : ''}`;
   autoBtn.textContent = autoStrumOn ? '■ STOP AUTO' : '↻ AUTO STRUM';
   autoBtn.title = 'Toggle BPM-synced automatic chord strumming pattern';
+  const fireTick = (whenTime = null) => {
+    if (!autoStrumOn) return;
+    const pat = STRUM_PATTERNS.find((p) => p.id === autoStrumPatternId) || STRUM_PATTERNS[0];
+    const act = pat.steps[autoStrumTick % pat.steps.length];
+    autoStrumTick++;
+    if (!act) return;
+    const openCells = Array.from(stringsEl.querySelectorAll('.strum-fret-cell[data-fret="0"]:not(.is-muted)'));
+    if (!openCells.length) return;
+    const baseAudioT = typeof whenTime === 'number'
+      ? whenTime
+      : (_ctx.audio.ctx ? _ctx.audio.ctx.currentTime + 0.002 : null);
+    if (act === 'D' || act === 'U') {
+      const byPitch = [...openCells].sort((a, b) => Number(a.dataset.strIdx) - Number(b.dataset.strIdx));
+      const ordered = act === 'D' ? byPitch : byPitch.reverse();
+      const sharedMidiTs = performance.now();
+      ordered.forEach((cEl, i) => {
+        const vel = act === 'D' ? 0.72 + (i === 0 ? 0.14 : 0) : 0.64;
+        const t = typeof baseAudioT === 'number' ? baseAudioT + i * 0.016 : null;
+        pluckCell(cEl, vel, sharedMidiTs + i * 16, t);
+      });
+    } else if (act.startsWith('p')) {
+      const targetIdx = Number(act.slice(1));
+      const match = openCells.find((c) => Number(c.dataset.strIdx) === targetIdx) || openCells[targetIdx % openCells.length];
+      if (match) pluckCell(match, 0.78, null, baseAudioT);
+    }
+  };
+  if (autoStrumOn) _externalTickFn = fireTick;
+
   autoBtn.addEventListener('click', () => {
     if (autoStrumOn) {
       stopAutoStrum();
     } else {
       autoStrumOn = true;
       autoStrumTick = 0;
-      const fireTick = () => {
-        if (!autoStrumOn) return;
-        const pat = STRUM_PATTERNS.find((p) => p.id === autoStrumPatternId) || STRUM_PATTERNS[0];
-        const act = pat.steps[autoStrumTick % pat.steps.length];
-        autoStrumTick++;
-        if (!act) return;
-        const openCells = Array.from(stringsEl.querySelectorAll('.strum-fret-cell[data-fret="0"]:not(.is-muted)'));
-        if (!openCells.length) return;
-        if (act === 'D' || act === 'U') {
-          const byPitch = [...openCells].sort((a, b) => Number(a.dataset.strIdx) - Number(b.dataset.strIdx));
-          const ordered = act === 'D' ? byPitch : byPitch.reverse();
-          const sharedMidiTs = performance.now();
-          ordered.forEach((cEl, i) => {
-            const vel = act === 'D' ? 0.72 + (i === 0 ? 0.14 : 0) : 0.64;
-            window.setTimeout(() => pluckCell(cEl, vel, sharedMidiTs + i * 16), i * 16);
-          });
-        } else if (act.startsWith('p')) {
-          const targetIdx = Number(act.slice(1));
-          const match = openCells.find((c) => Number(c.dataset.strIdx) === targetIdx) || openCells[targetIdx % openCells.length];
-          if (match) pluckCell(match, 0.78);
-        }
-      };
-      const scheduleNextTick = () => {
-        if (!autoStrumOn) return;
-        fireTick();
-        const eighthMs = Math.max(95, (60000 / Math.max(40, _ctx.state.bpm || 118)) * 0.5);
-        autoStrumTimer = window.setTimeout(scheduleNextTick, eighthMs);
-      };
-      scheduleNextTick();
+      _externalTickFn = fireTick;
+      // When sequencer is playing, let onStepAudio drive exact metronome-synced 8th notes!
+      if (!_ctx.sequencer.isPlaying) {
+        const scheduleNextTick = () => {
+          if (!autoStrumOn || _ctx.sequencer.isPlaying) return;
+          fireTick();
+          const eighthMs = Math.max(95, (60000 / Math.max(40, _ctx.state.bpm || 118)) * 0.5);
+          autoStrumTimer = window.setTimeout(scheduleNextTick, eighthMs);
+        };
+        scheduleNextTick();
+      }
     }
     renderStrumPad();
   });
@@ -224,6 +245,14 @@ export function renderStrumPad() {
         haptic(6);
         renderStrumPad();
         _ctx.audio.noteEvent(_ctx.getSelectedTrack().id, `STRM ${info.shortLabel}`);
+        // Audition the selected chord immediately with a gentle downstrum
+        const openCells = Array.from(stringsEl.querySelectorAll('.strum-fret-cell[data-fret="0"]:not(.is-muted)'))
+          .sort((a, b) => Number(a.dataset.strIdx) - Number(b.dataset.strIdx));
+        const sharedMidiTs = performance.now();
+        const baseT = _ctx.audio.ctx ? _ctx.audio.ctx.currentTime + 0.002 : null;
+        openCells.forEach((cEl, i) => {
+          pluckCell(cEl, 0.68 + (i === 0 ? 0.1 : 0), sharedMidiTs + i * 14, typeof baseT === 'number' ? baseT + i * 0.014 : null);
+        });
       });
       degCol.appendChild(btn);
     }
@@ -312,7 +341,7 @@ export function renderStrumPad() {
     stringsEl.appendChild(row);
   });
 
-  const pluckCell = (cellEl, vel = 0.84, tsOverride = null) => {
+  const pluckCell = (cellEl, vel = 0.84, tsOverride = null, timeOverride = null) => {
     if (!cellEl || cellEl.classList.contains('is-muted')) return;
     const note = Number(cellEl.dataset.note);
     if (!Number.isFinite(note)) return;
@@ -321,7 +350,10 @@ export function renderStrumPad() {
     if (!track || track.isDrum) return;
     _ctx.audio.unlock();
     const sharedTs = tsOverride !== null ? tsOverride : performance.now();
-    _ctx.audio.trigger(track, note, vel, _ctx.audio.ctx ? _ctx.audio.ctx.currentTime + 0.002 : null, 0.58);
+    const audioT = typeof timeOverride === 'number'
+      ? timeOverride
+      : (_ctx.audio.ctx ? _ctx.audio.ctx.currentTime + 0.002 : null);
+    _ctx.audio.trigger(track, note, vel, audioT, 0.58);
     _ctx.audio.noteEvent(track.id, `${curInfo.shortLabel}${fret ? `+${fret}` : ''} ${midiToName(note)}`);
     if (_ctx.midi.enabled && track.midiEnabled) {
       _ctx.midi.sendNote(track.midiChannel, note + (track.tune || 0), vel, 420, sharedTs);

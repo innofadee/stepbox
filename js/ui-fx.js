@@ -75,11 +75,11 @@ export function openFxXyModal(def, startCentered = false) {
       lx: 'REV MIX →', ly: '↑ DECAY',
       get: () => [_ctx.state.fx.reverbMix ?? 0.28, ((_ctx.state.fx.reverbDecay ?? 2.3) - 0.4) / 4.1],
       set: (x, y) => {
-        _ctx.state.fx.reverbMix = Number(x.toFixed(2));
-        _ctx.state.fx.reverbDecay = Number((0.4 + y * 4.1).toFixed(2));
-        _ctx.audio.updateFx(_ctx.state.fx, _ctx.state.bpm);
-        _ctx.scheduleSave();
-        return `REV ${Math.round(_ctx.state.fx.reverbMix * 100)}% · ${_ctx.state.fx.reverbDecay.toFixed(1)}s`;
+        const mix = Number(clamp(x, 0, 1).toFixed(2));
+        if (_ctx.audio.reverbGain && _ctx.audio.ctx) {
+          _ctx.audio.reverbGain.gain.setTargetAtTime(mix, _ctx.audio.ctx.currentTime, 0.02);
+        }
+        return `REV ${Math.round(mix * 100)}%`;
       },
       reset: () => {
         _ctx.state.fx.reverbMix = 0.28;
@@ -108,17 +108,18 @@ export function openFxXyModal(def, startCentered = false) {
       }
     },
     vinyl: {
-      lx: 'MOD MIX →', ly: '↑ VINYL',
-      get: () => [_ctx.state.fx.modMix ?? 0.38, _ctx.state.fx.vinylAmount ?? 0],
+      lx: 'TONE CUT →', ly: '↑ CRACKLE',
+      get: () => [0.5, _ctx.state.fx.vinylAmount ?? 0],
       set: (x, y) => {
-        _ctx.state.fx.modMix = Number(x.toFixed(2));
-        _ctx.state.fx.vinylAmount = Number(y.toFixed(2));
-        _ctx.audio.updateFx(_ctx.state.fx, _ctx.state.bpm);
-        _ctx.scheduleSave();
-        return `MOD ${Math.round(_ctx.state.fx.modMix * 100)}% · VNYL ${Math.round(_ctx.state.fx.vinylAmount * 100)}%`;
+        const amt = Number(clamp(y, 0, 1).toFixed(2));
+        const cutoff = Math.max(1800, 20000 - (1 - x) * 16500);
+        if (_ctx.audio.vinylGain && _ctx.audio.vinylFilter && _ctx.audio.ctx) {
+          _ctx.audio.vinylGain.gain.setTargetAtTime(amt < 0.01 ? 0 : amt * 0.18, _ctx.audio.ctx.currentTime, 0.02);
+          _ctx.audio.vinylFilter.frequency.setTargetAtTime(cutoff, _ctx.audio.ctx.currentTime, 0.03);
+        }
+        return `VNYL ${Math.round(amt * 100)}% · ${Math.round(cutoff)}Hz`;
       },
       reset: () => {
-        _ctx.state.fx.modMix = 0.38;
         _ctx.state.fx.vinylAmount = 0;
         _ctx.audio.updateFx(_ctx.state.fx, _ctx.state.bpm);
         _ctx.scheduleSave();
@@ -301,10 +302,11 @@ export function renderFxView() {
             _ctx.audio.perfHpf.Q.setTargetAtTime(q, _ctx.audio.ctx.currentTime, 0.02);
             if (readoutEl) readoutEl.textContent = `${f}Hz · Q ${q}`;
           } else if (def.key === 'revThrow') {
-            _ctx.state.fx.reverbMix = Number(vx.toFixed(2));
-            _ctx.state.fx.reverbDecay = Number((0.4 + vy * 4.1).toFixed(2));
-            _ctx.audio.updateFx(_ctx.state.fx, _ctx.state.bpm);
-            if (readoutEl) readoutEl.textContent = `REV ${Math.round(vx * 100)}% · ${_ctx.state.fx.reverbDecay.toFixed(1)}s`;
+            const mix = Number(clamp(vx, 0, 1).toFixed(2));
+            if (_ctx.audio.reverbGain && _ctx.audio.ctx) {
+              _ctx.audio.reverbGain.gain.setTargetAtTime(mix, _ctx.audio.ctx.currentTime, 0.02);
+            }
+            if (readoutEl) readoutEl.textContent = `REV ${Math.round(mix * 100)}%`;
           } else if (def.key === 'dlyThrow') {
             const mix = Number(clamp(vx, 0, 0.9).toFixed(2));
             const fb = Number(clamp(vy * 0.72, 0, 0.72).toFixed(2));
@@ -314,9 +316,13 @@ export function renderFxView() {
             }
             if (readoutEl) readoutEl.textContent = `DLY ${Math.round(mix * 100)}% · FB ${Math.round(fb * 100)}%`;
           } else if (def.key === 'vinyl') {
-            _ctx.state.fx.vinylAmount = Number(vy.toFixed(2));
-            _ctx.audio.updateFx(_ctx.state.fx, _ctx.state.bpm);
-            if (readoutEl) readoutEl.textContent = `VNYL ${Math.round(vy * 100)}%`;
+            const amt = Number(clamp(vy, 0, 1).toFixed(2));
+            const cutoff = Math.max(1800, 20000 - (1 - vx) * 16500);
+            if (_ctx.audio.vinylGain && _ctx.audio.vinylFilter && _ctx.audio.ctx) {
+              _ctx.audio.vinylGain.gain.setTargetAtTime(amt < 0.01 ? 0 : amt * 0.18, _ctx.audio.ctx.currentTime, 0.02);
+              _ctx.audio.vinylFilter.frequency.setTargetAtTime(cutoff, _ctx.audio.ctx.currentTime, 0.03);
+            }
+            if (readoutEl) readoutEl.textContent = `VNYL ${Math.round(amt * 100)}% · ${Math.round(cutoff)}Hz`;
           } else {
             _ctx.state.fx.modMix = Number(vx.toFixed(2));
             _ctx.state.fx.delayMix = Number(vy.toFixed(2));
@@ -345,10 +351,11 @@ export function renderFxView() {
           _ctx.audio.perfHpf.Q.setTargetAtTime(q, _ctx.audio.ctx.currentTime, 0.02);
           _ctx.showToast(`HPF ${f}Hz · Q ${q}`);
         } else if (def.key === 'revThrow') {
-          _ctx.state.fx.reverbMix = Number(clamp(baseRev + dx * 0.8, 0, 1).toFixed(2));
-          _ctx.state.fx.reverbDecay = Number(clamp(baseDcy + dy * 3, 0.4, 4.5).toFixed(2));
-          _ctx.audio.updateFx(_ctx.state.fx, _ctx.state.bpm);
-          _ctx.showToast(`REV ${Math.round(_ctx.state.fx.reverbMix * 100)}% · ${_ctx.state.fx.reverbDecay.toFixed(1)}s`);
+          const mix = Number(clamp(baseRev + dx * 0.75, 0, 1).toFixed(2));
+          if (_ctx.audio.reverbGain && _ctx.audio.ctx) {
+            _ctx.audio.reverbGain.gain.setTargetAtTime(mix, _ctx.audio.ctx.currentTime, 0.02);
+          }
+          _ctx.showToast(`REV ${Math.round(mix * 100)}%`);
         } else if (def.key === 'dlyThrow') {
           const mix = Number(clamp(baseDly + dx * 0.7, 0, 0.9).toFixed(2));
           const fb = Number(clamp(baseFb + dy * 0.5, 0, 0.72).toFixed(2));
@@ -358,9 +365,13 @@ export function renderFxView() {
           }
           _ctx.showToast(`DLY ${Math.round(mix * 100)}% · FB ${Math.round(fb * 100)}%`);
         } else if (def.key === 'vinyl') {
-          _ctx.state.fx.vinylAmount = Number(clamp(baseVnyl + dy * 0.9, 0, 1).toFixed(2));
-          _ctx.audio.updateFx(_ctx.state.fx, _ctx.state.bpm);
-          _ctx.showToast(`VINYL ${Math.round(_ctx.state.fx.vinylAmount * 100)}%`);
+          const amt = Number(clamp(baseVnyl + dy * 0.85, 0, 1).toFixed(2));
+          const cutoff = Math.max(1800, 20000 - clamp(0.5 - dx * 0.5, 0, 1) * 16500);
+          if (_ctx.audio.vinylGain && _ctx.audio.vinylFilter && _ctx.audio.ctx) {
+            _ctx.audio.vinylGain.gain.setTargetAtTime(amt < 0.01 ? 0 : amt * 0.18, _ctx.audio.ctx.currentTime, 0.02);
+            _ctx.audio.vinylFilter.frequency.setTargetAtTime(cutoff, _ctx.audio.ctx.currentTime, 0.03);
+          }
+          _ctx.showToast(`VINYL ${Math.round(amt * 100)}%`);
         } else {
           _ctx.state.fx.modMix = Number(clamp(baseMod + dx * 0.8, 0, 1).toFixed(2));
           _ctx.state.fx.delayMix = Number(clamp(baseDly + dy * 0.6, 0, 1).toFixed(2));
