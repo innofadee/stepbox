@@ -121,6 +121,8 @@
                 <option value="32">32 ST</option>
                 <option value="48">48 ST</option>
                 <option value="64">64 ST</option>
+                <option value="96">96 ST</option>
+                <option value="128">128 ST</option>
               </select>
               <div id="page-buttons" class="page-buttons" aria-label="Step pages"></div>
             </div>
@@ -289,6 +291,21 @@
                     <label for="hum-slider">HUMANIZE <span id="hum-val">18%</span></label>
                     <input id="hum-slider" type="range" min="0" max="100" value="18" />
                   </div>
+                </div>
+                <div id="drum-beat-row" class="arp-bar-row hidden" style="margin-bottom:6px;">
+                  <span class="strip-label">DRUM BEAT</span>
+                  <select id="drum-beat-select" class="compact-select" aria-label="Default drum beat pattern">
+                    <option value="house">4/4 HOUSE</option>
+                    <option value="hiphop">HIP-HOP</option>
+                    <option value="trap">TRAP</option>
+                    <option value="rock">ROCK</option>
+                    <option value="bossa">BOSSA</option>
+                    <option value="reggae">REGGAE</option>
+                    <option value="dnb">DNB</option>
+                    <option value="funk">FUNK</option>
+                  </select>
+                  <button id="btn-load-drum-beat" class="btn-chip btn-accent" type="button" title="Apply beat to current page">LOAD</button>
+                  <button id="btn-load-drum-beat-all" class="btn-chip" type="button" title="Fill beat across all pages (P1–P8)">ALL</button>
                 </div>
                 <div class="act-btn-row">
                   <button id="btn-seq-undo" class="btn-chip" type="button" title="Undo last pattern edit">↩ UNDO</button>
@@ -531,6 +548,7 @@
               <select id="scale-type" class="compact-select" aria-label="Scale"></select>
             </div>
             <button id="btn-keys-oct-lock" class="btn-chip active" type="button" title="Lock vertical scroll on keys so chords don't shift octaves">OCT LOCK</button>
+            <button id="btn-keys-slide" class="btn-chip" type="button" title="Toggle horizontal wide keyboard sliding">SLIDE</button>
             <select id="keys-chord-select" class="compact-select" aria-label="One-tap chord mode"></select>
             <button id="btn-keys-split-chord" class="btn-chip" type="button" title="Lower keyboard single notes, upper keyboard chords">SPLIT UP</button>
             <button id="btn-keys-opts-toggle" class="btn-chip" type="button" title="Show or hide extra keyboard options">OPTS ▾</button>
@@ -739,7 +757,15 @@
 
     <!-- Thumb-friendly Bottom Transport Bar (above tabs) -->
     <div class="bottom-transport" role="region" aria-label="Playback Transport">
-      <div id="transport-pos" class="transport-pos" title="Pattern · Bar · Beat">PTN A · BAR 1 · BEAT 1</div>
+      <div id="transport-pos" class="transport-pos" title="Pattern · Bar · Beat">
+        <span id="transport-pos-text">PTN A · BAR 1</span>
+        <span id="transport-beat-dots" class="transport-beat-dots" aria-hidden="true">
+          <span class="beat-dot down"></span>
+          <span class="beat-dot"></span>
+          <span class="beat-dot"></span>
+          <span class="beat-dot"></span>
+        </span>
+      </div>
       <div class="transport-controls">
         <button id="btn-play" class="btn-transport btn-play" type="button" aria-label="Play or Stop">
           <span class="icon-play">▶</span>

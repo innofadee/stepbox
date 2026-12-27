@@ -2,7 +2,7 @@ import { DRUM_KITS, DRUM_LANE_DEFS, SYNTH_ENGINES, SYNTH_PRESETS } from './prese
 
 export { DRUM_LANE_DEFS, SYNTH_ENGINES };
 
-export const MAX_STEPS = 64;
+export const MAX_STEPS = 128;
 export const NUM_TRACKS = 4;
 export const MAX_TRACKS = 8;
 export const NUM_PATTERNS = 8;

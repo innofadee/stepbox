@@ -25,8 +25,15 @@ const STRUM_PATTERNS = [
   { id: 'rock8', label: 'ROCK 8', steps: ['D', 'D', 'D', 'D', 'D', 'D', 'D', 'D'] },
   { id: 'calypso', label: 'CALYPSO', steps: ['D', null, 'D', 'U', 'D', null, 'D', 'U'] },
   { id: 'waltz', label: 'WALTZ', steps: ['D', null, 'U', 'U', 'D', null] },
+  { id: 'indie', label: 'INDIE', steps: ['D', 'U', null, 'U', 'D', 'U', null, 'U'] },
+  { id: 'country', label: 'COUNTRY', steps: ['p0', null, 'D', 'U', 'p1', null, 'D', 'U'] },
+  { id: 'latin', label: 'LATIN', steps: ['D', null, 'U', 'D', null, 'U', 'D', null] },
+  { id: 'rnb', label: 'R&B', steps: ['D', null, null, 'U', null, 'D', null, 'U'] },
+  { id: 'shuffle', label: 'SHUFFLE', steps: ['D', null, 'D', 'U', 'D', null, 'D', 'U'] },
+  { id: 'syncop', label: 'SYNCOP', steps: ['D', null, 'U', null, null, 'U', 'D', 'U'] },
   { id: 'arp', label: 'PICK', steps: ['p0', 'p2', 'p3', 'p5', 'p4', 'p3', 'p2', 'p3'] },
-  { id: 'travis', label: 'TRAVIS', steps: ['p0', 'p3', 'p1', 'p4', 'p0', 'p3', 'p2', 'p5'] }
+  { id: 'travis', label: 'TRAVIS', steps: ['p0', 'p3', 'p1', 'p4', 'p0', 'p3', 'p2', 'p5'] },
+  { id: 'pluck8', label: 'PLUCK 8', steps: ['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p4', 'p3'] }
 ];
 
 export function initKeysUI(ctx) {
@@ -37,7 +44,7 @@ export function stopAutoStrum() {
   autoStrumOn = false;
   autoStrumTick = 0;
   if (autoStrumTimer !== null) {
-    window.clearInterval(autoStrumTimer);
+    window.clearTimeout(autoStrumTimer);
     autoStrumTimer = null;
   }
 }
@@ -161,9 +168,13 @@ export function renderStrumPad() {
           if (match) pluckCell(match, 0.78);
         }
       };
-      fireTick();
-      const eighthMs = Math.max(95, (60000 / Math.max(40, _ctx.state.bpm || 118)) * 0.5);
-      autoStrumTimer = window.setInterval(fireTick, eighthMs);
+      const scheduleNextTick = () => {
+        if (!autoStrumOn) return;
+        fireTick();
+        const eighthMs = Math.max(95, (60000 / Math.max(40, _ctx.state.bpm || 118)) * 0.5);
+        autoStrumTimer = window.setTimeout(scheduleNextTick, eighthMs);
+      };
+      scheduleNextTick();
     }
     renderStrumPad();
   });
@@ -183,17 +194,21 @@ export function renderStrumPad() {
 
   chordBar.appendChild(ctrlRow);
 
-  // Build left-hand vertical chord column inside strum-wrap (idempotent)
+  // Build left-hand vertical chord column + fretboard + right-hand 456/123 quick strum buttons
   const strumWrap = $('strum-wrap');
   let mainSplit = strumWrap?.querySelector('.strum-main-split');
   let degCol = strumWrap?.querySelector('.strum-deg-col');
+  let quickCol = strumWrap?.querySelector('.strum-quick-col');
   if (strumWrap && !mainSplit) {
     mainSplit = document.createElement('div');
     mainSplit.className = 'strum-main-split';
     degCol = document.createElement('div');
     degCol.className = 'strum-deg-col';
+    quickCol = document.createElement('div');
+    quickCol.className = 'strum-quick-col';
     mainSplit.appendChild(degCol);
     mainSplit.appendChild(stringsEl);
+    mainSplit.appendChild(quickCol);
     strumWrap.appendChild(mainSplit);
   }
   if (degCol) {
@@ -212,6 +227,46 @@ export function renderStrumPad() {
       });
       degCol.appendChild(btn);
     }
+  }
+
+  // Helper to strum a subset of string indices (0=low E .. 5=high e)
+  const triggerStrumGroup = (strIndices, dir = 1) => {
+    const openCells = Array.from(stringsEl.querySelectorAll('.strum-fret-cell[data-fret="0"]:not(.is-muted)'))
+      .filter((c) => strIndices.includes(Number(c.dataset.strIdx)));
+    if (!openCells.length) return;
+    openCells.sort((a, b) => Number(a.dataset.strIdx) - Number(b.dataset.strIdx));
+    const ordered = dir >= 0 ? openCells : openCells.reverse();
+    const sharedMidiTs = performance.now();
+    haptic(8);
+    ordered.forEach((cEl, i) => {
+      const vel = dir >= 0 ? (0.76 + (i === 0 ? 0.14 : 0)) : 0.68;
+      window.setTimeout(() => pluckCell(cEl, vel, sharedMidiTs + i * 16), i * 16);
+    });
+  };
+
+  if (quickCol) {
+    quickCol.innerHTML = '';
+    const groups = [
+      { label: '1-2-3 ↓', sub: 'HI DN', idxs: [3, 4, 5], dir: 1, cls: 'is-hi' },
+      { label: '1-2-3 ↑', sub: 'HI UP', idxs: [3, 4, 5], dir: -1, cls: 'is-hi' },
+      { label: 'ALL ↓', sub: 'FULL', idxs: [0, 1, 2, 3, 4, 5], dir: 1, cls: 'is-all' },
+      { label: 'ALL ↑', sub: 'FULL', idxs: [0, 1, 2, 3, 4, 5], dir: -1, cls: 'is-all' },
+      { label: '4-5-6 ↓', sub: 'LO DN', idxs: [0, 1, 2], dir: 1, cls: 'is-lo' },
+      { label: '4-5-6 ↑', sub: 'LO UP', idxs: [0, 1, 2], dir: -1, cls: 'is-lo' }
+    ];
+    groups.forEach((g) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `strum-quick-btn ${g.cls}`;
+      b.innerHTML = `<span class="sq-lbl">${g.label}</span><span class="sq-sub">${g.sub}</span>`;
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        b.classList.add('pressed');
+        triggerStrumGroup(g.idxs, g.dir);
+        window.setTimeout(() => b.classList.remove('pressed'), 120);
+      });
+      quickCol.appendChild(b);
+    });
   }
 
   const curInfo = getStrumChordInfo(strumDegreeIdx);

@@ -104,7 +104,7 @@ export function renderSampleLibrary() {
       _ctx.scheduleSave();
       syncSamplerPanel();
       if (tr.isDrum) _ctx.playDrumLane(tr, tr.selectedLane || 0, 0.9, false);
-      else playLiveNote(tr, tr.sampleRoot ?? 60, 0.9, false);
+      else _ctx.playLiveNote?.(tr, tr.sampleRoot ?? 60, 0.9, false);
       showToast(`Mapped "${rec.name}" → ${tr.isDrum ? tr.lanes[tr.selectedLane || 0].short : tr.name}`);
     });
 

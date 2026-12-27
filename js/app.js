@@ -107,6 +107,7 @@ import {
   renderStrumPad,
   stopAutoStrum
 } from './ui-keys.js';
+import { applyDrumBeatTemplate } from './ui-seq.js';
 
 function buildChordNotesForMode(rootNote, modeId) {
   return buildChordNotesCore(state.scale, rootNote, modeId);
@@ -175,6 +176,7 @@ let micRecTarget = null;
 let samplesHydrated = false;
 let sampleLibRecords = [];
 let keysOctLock = true;
+let keysSlideMode = false;
 let vocalRecorder = null;
 let vocalStream = null;
 let vocalChunks = [];
@@ -336,6 +338,7 @@ function syncRibbonUI() {
   const isDrum = Boolean(track.isDrum);
   if ($('btn-track-oct-down')) $('btn-track-oct-down').classList.toggle('hidden', isDrum);
   if ($('btn-track-oct-up')) $('btn-track-oct-up').classList.toggle('hidden', isDrum);
+  if ($('drum-beat-row')) $('drum-beat-row').classList.toggle('hidden', !isDrum);
   document.querySelectorAll('.ribbon-tab').forEach((btn) => {
     const id = btn.dataset.ribbon;
     if (isDrum && (id === 'note' || id === 'arp')) {
@@ -700,9 +703,14 @@ const display = new MiniDisplay(
 function updateTransportPos(stepIdx = -1, chainPos = null) {
   const el = $('transport-pos');
   if (!el) return;
+  const txtEl = $('transport-pos-text');
+  const dotsWrap = $('transport-beat-dots');
   const ptnLabel = PATTERN_NAMES[state.currentPattern] || 'A';
   if (stepIdx < 0 || !sequencer.isPlaying) {
-    el.textContent = `PTN ${ptnLabel} · BAR 1 · BEAT 1`;
+    if (txtEl) txtEl.textContent = `PTN ${ptnLabel} · BAR 1`;
+    if (dotsWrap) {
+      dotsWrap.querySelectorAll('.beat-dot').forEach((d) => d.classList.remove('active'));
+    }
     el.classList.remove('playing');
     return;
   }
@@ -710,12 +718,27 @@ function updateTransportPos(stepIdx = -1, chainPos = null) {
   const activeChainPos = typeof chainPos === 'number' ? chainPos : sequencer.chainPos;
   const startBar = state.chainEnabled ? getCurrentChainStartBar(state, activeChainPos) : 0;
   const bar = Math.floor(startBar + step / 16) + 1;
-  const beat = (Math.floor(step / 4) % 4) + 1;
-  el.textContent = `PTN ${ptnLabel} · BAR ${bar} · BEAT ${beat}`;
+  const beatIdx = Math.floor(step / 4) % 4;
+  if (txtEl) txtEl.textContent = `PTN ${ptnLabel} · BAR ${bar}`;
+  if (dotsWrap) {
+    dotsWrap.querySelectorAll('.beat-dot').forEach((d, idx) => {
+      d.classList.toggle('active', idx === beatIdx);
+    });
+  }
   el.classList.add('playing');
 }
 
 function updatePlayingStepHighlight(stepIdx, chainPos = null) {
+  if (stepIdx >= 0 && currentView === 'seq') {
+    const ptnLen = getCurrentPattern()?.length || 16;
+    const playPage = Math.floor(stepIdx / 16);
+    const maxPage = Math.max(0, Math.ceil(ptnLen / 16) - 1);
+    if (playPage !== currentPage && playPage <= maxPage) {
+      currentPage = playPage;
+      renderPageButtons();
+      renderSeqView();
+    }
+  }
   document.querySelectorAll('.step-pad, .drum-step-cell, .step-key-btn').forEach((el) => {
     el.classList.toggle('playing', Number(el.dataset.step) === stepIdx);
   });
@@ -898,7 +921,7 @@ function renderTrackList() {
       renderSynthView();
       renderSkiffKnobs();
       syncKeysModeForTrack();
-      if (currentView === 'sample') syncSamplerPanel();
+      if (currentView === 'synth' && soundSubMode === 'sample') syncSamplerPanel();
     });
 
     list.appendChild(el);
@@ -1510,39 +1533,66 @@ function renderMiniPianoLayer(board, startOct, track, step, stepNotes) {
   board.innerHTML = '';
 
   const handleKeyTap = (note) => {
-    if (chordAddMode) {
-      let next = [...stepNotes];
-      if (next.includes(note)) {
-        if (next.length > 1) next = next.filter((n) => n !== note);
+    const brushNotes = chordAddMode
+      ? (() => {
+          let next = [...stepNotes];
+          if (next.includes(note)) {
+            if (next.length > 1) next = next.filter((n) => n !== note);
+          } else {
+            next.push(note);
+            next.sort((a, b) => a - b);
+          }
+          return next;
+        })()
+      : (seqChordMode !== 'single' ? buildChordNotesForMode(note, seqChordMode) : [note]);
+
+    const applyToStep = (targetStep) => {
+      if (brushNotes.length === 1) {
+        delete targetStep.notes;
+        targetStep.note = brushNotes[0];
       } else {
-        next.push(note);
-        next.sort((a, b) => a - b);
+        targetStep.notes = [...brushNotes];
+        targetStep.note = brushNotes[0];
       }
-      if (next.length === 1) {
-        delete step.notes;
-        step.note = next[0];
+      targetStep.active = true;
+      rememberStepInput(track, targetStep);
+    };
+
+    // Smart brush: if current step is already active (and not building a custom chord),
+    // keep it intact, remember the new note/chord as the brush, and jump to the next empty step!
+    if (step.active && !chordAddMode) {
+      const ptnArr = getCurrentPattern().tracks[track.id];
+      const ptnLen = getCurrentPattern().length || 16;
+      const nextEmpty = (() => {
+        for (let off = 1; off < ptnLen; off++) {
+          const idx = (selectedStepIdx + off) % ptnLen;
+          if (!ptnArr[idx]?.active) return idx;
+        }
+        return -1;
+      })();
+      rememberStepInput(track, {
+        note: brushNotes[0],
+        notes: brushNotes.length > 1 ? brushNotes : null,
+        velocity: step.velocity ?? 0.85,
+        prob: step.prob ?? 100,
+        ratchet: step.ratchet || 1,
+        len: step.len || 1
+      });
+      if (nextEmpty >= 0) {
+        selectedStepIdx = nextEmpty;
+        currentPage = Math.floor(selectedStepIdx / 16);
+        showToast(`Next: ST ${String(selectedStepIdx + 1).padStart(2, '0')} · ${formatStepNotes({ note: brushNotes[0], notes: brushNotes })}`);
       } else {
-        step.notes = next;
-        step.note = next[0];
+        showToast(`Brush: ${formatStepNotes({ note: brushNotes[0], notes: brushNotes })}`);
       }
-      step.active = true;
-      rememberStepInput(track, step);
-      auditionStepNotes(track, next, step.velocity || 0.82);
-    } else if (seqChordMode !== 'single') {
-      const chordNotes = buildChordNotesForMode(note, seqChordMode);
-      if (chordNotes.length > 1) step.notes = chordNotes;
-      else delete step.notes;
-      step.note = chordNotes[0];
-      step.active = true;
-      rememberStepInput(track, step);
-      auditionStepNotes(track, chordNotes, step.velocity || 0.82);
-    } else {
-      delete step.notes;
-      step.note = note;
-      step.active = true;
-      rememberStepInput(track, step);
-      auditionStepNotes(track, [note], step.velocity || 0.85);
+      auditionStepNotes(track, brushNotes, step.velocity || 0.84);
+      renderPageButtons();
+      renderSeqView();
+      return;
     }
+
+    applyToStep(step);
+    auditionStepNotes(track, brushNotes, step.velocity || 0.84);
     scheduleSave();
     renderSeqView();
     renderPatternBar();
@@ -1715,6 +1765,36 @@ function renderStepEditor() {
         btn.textContent = v.label;
         btn.addEventListener('click', () => {
           const nextNotes = v.intervals.map((iv) => Math.max(24, Math.min(96, root + iv)));
+          if (step.active && !chordAddMode) {
+            const ptnArr = getCurrentPattern().tracks[track.id];
+            const ptnLen = getCurrentPattern().length || 16;
+            const nextEmpty = (() => {
+              for (let off = 1; off < ptnLen; off++) {
+                const idx = (selectedStepIdx + off) % ptnLen;
+                if (!ptnArr[idx]?.active) return idx;
+              }
+              return -1;
+            })();
+            rememberStepInput(track, {
+              note: nextNotes[0],
+              notes: nextNotes.length > 1 ? nextNotes : null,
+              velocity: step.velocity ?? 0.85,
+              prob: step.prob ?? 100,
+              ratchet: step.ratchet || 1,
+              len: step.len || 1
+            });
+            if (nextEmpty >= 0) {
+              selectedStepIdx = nextEmpty;
+              currentPage = Math.floor(selectedStepIdx / 16);
+              showToast(`Next: ST ${String(selectedStepIdx + 1).padStart(2, '0')} · ${formatStepNotes({ note: nextNotes[0], notes: nextNotes })}`);
+            } else {
+              showToast(`Brush: ${formatStepNotes({ note: nextNotes[0], notes: nextNotes })}`);
+            }
+            auditionStepNotes(track, nextNotes, step.velocity || 0.82);
+            renderPageButtons();
+            renderSeqView();
+            return;
+          }
           if (nextNotes.length === 1) {
             delete step.notes;
             step.note = nextNotes[0];
@@ -1771,7 +1851,7 @@ async function hydrateSamplesFromDb() {
         duration: dur
       });
     }
-    if (currentView === 'sample') syncSamplerPanel();
+    if (currentView === 'synth' && soundSubMode === 'sample') syncSamplerPanel();
     if (currentView === 'seq' && getSelectedTrack().isVocal) renderVocalRecorder();
   } catch (_) {}
 }
@@ -1807,7 +1887,7 @@ function syncKeysModeForTrack() {
   const isDrum = Boolean(track.isDrum);
   const showStrum = !isDrum && keysStrumMode;
   if (!showStrum) stopAutoStrum();
-  if ($('keys-title')) $('keys-title').textContent = isDrum ? '6 PADS' : (showStrum ? 'STRUM' : 'DUAL KEYS');
+  if ($('keys-title')) $('keys-title').textContent = isDrum ? '16 PADS' : (showStrum ? 'STRUM' : 'DUAL KEYS');
   if ($('dual-keys-wrap')) $('dual-keys-wrap').classList.toggle('hidden', isDrum || showStrum);
   if ($('strum-wrap')) $('strum-wrap').classList.toggle('hidden', !showStrum);
   if ($('piano-toolbar')) $('piano-toolbar').classList.toggle('hidden', isDrum);
@@ -1826,7 +1906,7 @@ function syncKeysModeForTrack() {
   const hint = $('keys-hint');
   if (hint) {
     hint.innerHTML = isDrum
-      ? 'Tap 6 pads to perform live · Turn on <strong>REC</strong> to overdub.'
+      ? 'Row 1 (bottom): <strong>Core</strong> · Row 2: <strong>Accent/Ghost</strong> · Row 3 (dashed): <strong>Hold-to-Roll</strong> · Top: <strong>Tuned Perc</strong>.'
       : (showStrum
         ? 'Tap a chord degree above · Swipe up/down across strings to strum.'
         : 'Use <strong>O0–O7 rail</strong> to shift octaves · Tap <strong>STRUM</strong> for guitar swipe.');
@@ -2233,23 +2313,87 @@ function renderLivePads() {
   const wrap = $('live-pads-wrap');
   wrap.innerHTML = '';
   const drumTrack = state.tracks[0];
-  drumTrack.lanes.forEach((lane, lIdx) => {
+  if (!drumTrack?.lanes?.length) return;
+
+  // Authentic 4x4 (16-pad) MPC finger-drumming layout (top row 13-16 -> bottom row 1-4)
+  const padDefs = [
+    // Row 4 (top): tuned melodic percussion
+    { lane: 5, short: 'PRC -3', label: 'TOM LOW', vel: 0.85, tuneOff: -3 },
+    { lane: 5, short: 'PRC +2', label: 'TOM HI', vel: 0.86, tuneOff: 2 },
+    { lane: 5, short: 'PRC +5', label: 'PERC 4th', vel: 0.86, tuneOff: 5 },
+    { lane: 5, short: 'PRC +7', label: 'PERC 5th', vel: 0.88, tuneOff: 7 },
+    // Row 3: Hold-to-Roll (Note Repeat) pads synced to BPM
+    { lane: 3, short: 'CH 1/8', label: 'ROLL 8TH', vel: 0.68, repeatDiv: 2 },
+    { lane: 3, short: 'CH 1/16', label: 'ROLL 16TH', vel: 0.65, repeatDiv: 4 },
+    { lane: 1, short: 'SNR 1/16', label: 'SNARE ROLL', vel: 0.72, repeatDiv: 4 },
+    { lane: 2, short: 'CLP FLM', label: 'CLAP FLAM', vel: 0.76, repeatDiv: 3 },
+    // Row 2: Secondary hits & accents
+    { lane: 4, short: 'OH', label: 'OPEN HAT', vel: 0.84 },
+    { lane: 5, short: 'PRC', label: 'PERC HIT', vel: 0.88 },
+    { lane: 0, short: 'KCK+', label: 'KICK ACC', vel: 1.0 },
+    { lane: 1, short: 'SNR+', label: 'SNARE GHOST', vel: 0.45 },
+    // Row 1 (bottom — right under thumbs): Core 4 drums
+    { lane: 0, short: 'KCK', label: 'KICK', vel: 0.92 },
+    { lane: 1, short: 'SNR', label: 'SNARE', vel: 0.9 },
+    { lane: 2, short: 'CLP', label: 'CLAP', vel: 0.88 },
+    { lane: 3, short: 'CH', label: 'CLOSED HAT', vel: 0.82 }
+  ];
+
+  padDefs.forEach((def, pIdx) => {
+    const lane = drumTrack.lanes[def.lane];
+    if (!lane) return;
     const pad = document.createElement('button');
     pad.type = 'button';
-    pad.className = 'live-pad';
+    pad.className = `live-pad mpc-pad ${def.repeatDiv ? 'is-roll' : ''} ${lane.mute ? 'is-muted' : ''}`;
     pad.style.setProperty('--tc', lane.color);
-    pad.innerHTML = `<span class="strip-label">LANE ${lIdx + 1} · ${midiToName(lane.note)}</span><span>${lane.label}</span>`;
-    pad.addEventListener('pointerdown', (e) => {
+    pad.innerHTML = `
+      <span class="mpc-pad-led" aria-hidden="true"></span>
+      <span class="mpc-pad-top">
+        <span class="mpc-pad-num">P${String(16 - pIdx).padStart(2, '0')}</span>
+        <span class="mpc-pad-note">${def.repeatDiv ? 'HOLD' : `${Math.round(def.vel * 100)}%`}</span>
+      </span>
+      <span class="mpc-pad-short">${def.short}</span>
+      <span class="mpc-pad-label">${def.label}</span>
+    `;
+
+    let rollTimer = null;
+    const fireHit = () => {
+      drumTrack.selectedLane = def.lane;
+      if (def.tuneOff) {
+        const tempTrack = {
+          ...drumTrack,
+          lanes: drumTrack.lanes.map((ln, i) => (i === def.lane ? { ...ln, tune: (ln.tune || 0) + def.tuneOff } : ln))
+        };
+        audio.unlock();
+        audio.triggerDrum(tempTrack, def.lane, def.vel);
+      } else {
+        playDrumLane(drumTrack, def.lane, def.vel, true);
+      }
+    };
+
+    const startPad = (e) => {
       e.preventDefault();
-      haptic(12);
+      haptic(def.repeatDiv ? 6 : 10);
       pad.classList.add('pressed');
-      drumTrack.selectedLane = lIdx;
-      playDrumLane(drumTrack, lIdx, 0.92, true);
-    });
-    const rel = () => pad.classList.remove('pressed');
-    pad.addEventListener('pointerup', rel);
-    pad.addEventListener('pointerleave', rel);
-    pad.addEventListener('pointercancel', rel);
+      fireHit();
+      if (def.repeatDiv) {
+        const ms = Math.max(55, (60000 / Math.max(40, state.bpm || 118)) / def.repeatDiv);
+        rollTimer = window.setInterval(fireHit, ms);
+      }
+    };
+    const stopPad = () => {
+      pad.classList.remove('pressed');
+      if (rollTimer !== null) {
+        window.clearInterval(rollTimer);
+        rollTimer = null;
+      }
+    };
+
+    pad.addEventListener('pointerdown', startPad);
+    pad.addEventListener('pointerup', stopPad);
+    pad.addEventListener('pointerleave', stopPad);
+    pad.addEventListener('pointercancel', stopPad);
+    pad.addEventListener('lostpointercapture', stopPad);
     wrap.appendChild(pad);
   });
 }
@@ -2280,6 +2424,9 @@ function switchView(view) {
   if (view === 'sample') {
     soundSubMode = 'sample';
     view = 'synth';
+  }
+  if (currentView === 'fx' && view !== 'fx') {
+    window.__stepboxPanicNonLatchFx?.();
   }
   currentView = view;
   const viewsEl = document.querySelector('.views');
@@ -2600,7 +2747,7 @@ function bindEvents() {
   // Skiff Hardware Modifier Buttons (DECK / SHIFT / BPM LOCK / THEME)
   const appShell = document.querySelector('.app-shell');
   const deckBtn = $('btn-deck-toggle');
-  let deckOpen = true;
+  let deckOpen = false;
   const syncDeckUI = () => {
     if (appShell) appShell.classList.toggle('deck-collapsed', !deckOpen);
     if (deckBtn) deckBtn.classList.toggle('active', deckOpen);
@@ -2928,7 +3075,23 @@ function bindEvents() {
   });
 
   $('pattern-length').addEventListener('change', (e) => {
-    getCurrentPattern().length = Number(e.target.value);
+    const nextLen = Number(e.target.value);
+    const ptn = getCurrentPattern();
+    ptn.length = nextLen;
+    // Safely pad older saved 64-step patterns when expanding to 96/128 steps
+    state.tracks.forEach((tr, tIdx) => {
+      const trData = ptn.tracks[tIdx];
+      if (!trData) return;
+      if (tr.isDrum && Array.isArray(trData)) {
+        trData.forEach((laneArr, lIdx) => {
+          const defNote = tr.lanes[lIdx]?.note ?? 36;
+          while (laneArr.length < nextLen) laneArr.push(createStep(false, defNote, 0.85, 100));
+        });
+      } else if (Array.isArray(trData)) {
+        const defNote = tr.defaultNote ?? 60;
+        while (trData.length < nextLen) trData.push(createStep(false, defNote, 0.85, 100));
+      }
+    });
     currentPage = 0;
     scheduleSave();
     renderPageButtons();
@@ -3079,6 +3242,24 @@ function bindEvents() {
     renderSeqView();
     renderPatternBar();
   });
+
+  const runLoadDrumBeat = (fillAllPages) => {
+    const track = getSelectedTrack();
+    if (!track?.isDrum) return;
+    const beatId = $('drum-beat-select')?.value || 'house';
+    pushUndo();
+    const count = applyDrumBeatTemplate(track, getCurrentPattern(), beatId, currentPage, fillAllPages);
+    scheduleSave();
+    renderSeqView();
+    renderPatternBar();
+    showToast(fillAllPages ? `Filled ${beatId.toUpperCase()} across ${count} page${count > 1 ? 's' : ''}` : `Loaded ${beatId.toUpperCase()} beat (P${currentPage + 1})`);
+  };
+  if ($('btn-load-drum-beat')) {
+    $('btn-load-drum-beat').addEventListener('click', () => runLoadDrumBeat(false));
+  }
+  if ($('btn-load-drum-beat-all')) {
+    $('btn-load-drum-beat-all').addEventListener('click', () => runLoadDrumBeat(true));
+  }
 
   $('btn-seq-rand').addEventListener('click', () => {
     pushUndo();
@@ -3843,8 +4024,20 @@ function bindEvents() {
     $('btn-keys-mode-strum').addEventListener('click', () => {
       keysStrumMode = true;
       haptic(8);
+      // Auto-map a guitar preset if the current track isn't already a guitar sound
+      const track = getSelectedTrack();
+      const curPreset = SYNTH_PRESETS.find((x) => x.id === track.presetId);
+      if (track && !track.isDrum && !track.isVocal && curPreset?.cat !== 'guitar') {
+        applySynthPreset(track, 'gtr-steel');
+        scheduleSave();
+        syncTrackAccent();
+        renderTrackList();
+        renderSkiffKnobs();
+        showToast('STRUM mode · Auto-loaded Steel Folk guitar');
+      } else {
+        showToast('STRUM mode: tap chords & strum buttons');
+      }
       syncKeysModeForTrack();
-      showToast('STRUM mode: swipe strings & frets');
     });
   }
   if ($('btn-keys-opts-toggle')) {
@@ -3861,6 +4054,16 @@ function bindEvents() {
       $('btn-keys-oct-lock').classList.toggle('active', keysOctLock);
       $('btn-keys-oct-lock').textContent = keysOctLock ? 'OCT LOCK' : 'SWIPE ON';
       showToast(keysOctLock ? 'Keys scroll locked — use O1–O6 rail' : 'Swipe keyboards vertically to shift octaves');
+    });
+  }
+  if ($('btn-keys-slide')) {
+    $('btn-keys-slide').addEventListener('click', () => {
+      keysSlideMode = !keysSlideMode;
+      const scroller = $('keys-oct-scroller');
+      if (scroller) scroller.classList.toggle('slide-wide', keysSlideMode);
+      $('btn-keys-slide').classList.toggle('active', keysSlideMode);
+      $('btn-keys-slide').textContent = keysSlideMode ? 'SLIDE ON' : 'SLIDE';
+      showToast(keysSlideMode ? 'Horizontal slide enabled — wider keys' : 'Fit full octave to screen');
     });
   }
 
@@ -4160,6 +4363,7 @@ function bindEvents() {
   });
 }
 
+const meterPeaks = new Float32Array(12);
 function meterLoop() {
   audio.decayMeters();
   const shell = document.querySelector('.app-shell');
@@ -4168,8 +4372,13 @@ function meterLoop() {
   }
   if (currentView === 'mix') {
     for (let i = 0; i < state.tracks.length; i++) {
+      const lvl = Math.max(0, Math.min(1, audio.trackLevels[i] || 0));
+      if (lvl > meterPeaks[i]) meterPeaks[i] = lvl;
+      else meterPeaks[i] *= 0.965;
       const el = $(`meter-${i}`);
-      if (el) el.style.width = `${Math.round(audio.trackLevels[i] * 100)}%`;
+      const peakEl = $(`meter-peak-${i}`);
+      if (el) el.style.height = `${Math.round(lvl * 100)}%`;
+      if (peakEl) peakEl.style.bottom = `${Math.round(Math.min(0.98, meterPeaks[i]) * 100)}%`;
     }
   }
   window.requestAnimationFrame(meterLoop);
@@ -4217,6 +4426,7 @@ initSamplesUI({
   getTargetSoundParams,
   syncTrackAccent,
   playDrumLane,
+  playLiveNote,
   getSampleLibRecords: () => sampleLibRecords,
   setSampleLibRecords: (val) => { sampleLibRecords = val; },
   getSamplesHydrated: () => samplesHydrated,
@@ -4260,6 +4470,12 @@ initSongUI({
     addTrackOfType('vocal');
     renderSongTimeline();
   },
+  onOpenVocalRec: () => {
+    vocalViewMode = 'rec';
+    renderTrackList();
+    switchView('seq');
+    showToast('Ready to record vocal take');
+  },
   onEditVocalSample: (tk) => {
     const vt = getVocalTrack();
     if (vt) {
@@ -4281,7 +4497,9 @@ initMixerUI({
   state,
   midi,
   scheduleSave,
-  renderTrackList
+  renderTrackList,
+  renderSeqView,
+  getCurrentView: () => currentView
 });
 initKeysUI({
   state,

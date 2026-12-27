@@ -11,18 +11,26 @@ export function renderMixer() {
   wrap.innerHTML = '';
   _ctx.state.tracks.forEach((track) => {
     const ch = document.createElement('div');
-    ch.className = 'mix-ch';
+    ch.className = 'mix-ch mix-strip';
     ch.style.setProperty('--tc', track.color);
     ch.innerHTML = `
-      <div class="mix-ch-head">
-        <strong>T${track.id + 1} ${track.name}</strong>
-        <span class="strip-label" data-lvl-lbl="${track.id}">${Math.round(track.level * 100)}%</span>
+      <div class="mix-strip-top">
+        <span class="mix-strip-id">T${track.id + 1}</span>
+        <strong class="mix-strip-name">${track.short || track.name}</strong>
       </div>
-      <div class="mix-meter"><div class="mix-meter-fill" id="meter-${track.id}"></div></div>
-      <input type="range" min="0" max="1" step="0.01" value="${track.level}" aria-label="${track.name} volume" />
+      <div class="mix-strip-body">
+        <div class="mix-vu" aria-hidden="true">
+          <div class="mix-vu-fill" id="meter-${track.id}"></div>
+          <div class="mix-vu-peak" id="meter-peak-${track.id}"></div>
+        </div>
+        <div class="mix-fader-wrap">
+          <input class="mix-fader" type="range" min="0" max="1" step="0.01" value="${track.level}" aria-label="${track.name} volume" />
+        </div>
+      </div>
+      <span class="mix-strip-val" data-lvl-lbl="${track.id}">${Math.round(track.level * 100)}%</span>
       <div class="mix-btns">
-        <button type="button" class="${track.mute ? 'muted' : ''}" data-act="mute">MUTE</button>
-        <button type="button" class="${track.solo ? 'soloed' : ''}" data-act="solo">SOLO</button>
+        <button type="button" class="${track.mute ? 'muted' : ''}" data-act="mute">M</button>
+        <button type="button" class="${track.solo ? 'soloed' : ''}" data-act="solo">S</button>
       </div>
     `;
     const slider = ch.querySelector('input');
@@ -79,7 +87,7 @@ export function renderMixer() {
         lane.mute = !lane.mute;
         _ctx.scheduleSave();
         renderMixer();
-        if (currentView === 'seq') renderSeqView();
+        if (_ctx.getCurrentView?.() === 'seq') _ctx.renderSeqView?.();
       });
       card.querySelector('[data-dinput-lvl]').addEventListener('input', (e) => {
         lane.level = Number(e.target.value);

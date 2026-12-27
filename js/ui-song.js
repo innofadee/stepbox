@@ -320,7 +320,15 @@ export function renderSongTimeline() {
       vocLane.style.setProperty('--vc', track.color || '#38bdf8');
 
       if (!takes.length) {
-        vocLane.innerHTML = '<div class="song-tl-empty">No vocal takes yet — tap to record in SEQ</div>';
+        const emptyBtn = document.createElement('button');
+        emptyBtn.type = 'button';
+        emptyBtn.className = 'song-tl-empty song-tl-empty-btn';
+        emptyBtn.textContent = 'No vocal takes yet — tap to record in SEQ';
+        emptyBtn.addEventListener('click', () => {
+          state.selectedTrack = track.id;
+          _ctx.onOpenVocalRec?.();
+        });
+        vocLane.appendChild(emptyBtn);
       } else {
         takes.forEach((tk) => {
           const buf = audio.getSampleBuffer(tk.id);

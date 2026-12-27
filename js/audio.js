@@ -309,9 +309,9 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     this.masterGain.gain.setTargetAtTime(this.fxState.master, now, 0.02);
 
-    const revTarget = this.perfFx.revThrow ? Math.min(1, this.fxState.reverbMix + 0.55) : this.fxState.reverbMix;
-    const dlyTarget = this.perfFx.dlyThrow ? Math.min(1, this.fxState.delayMix + 0.55) : this.fxState.delayMix;
-    const fbTarget = this.perfFx.dlyThrow ? 0.78 : Math.min(0.88, this.fxState.delayFeedback);
+    const revTarget = this.perfFx.revThrow ? Math.min(1, this.fxState.reverbMix + 0.5) : this.fxState.reverbMix;
+    const dlyTarget = this.perfFx.dlyThrow ? Math.min(0.9, this.fxState.delayMix + 0.45) : this.fxState.delayMix;
+    const fbTarget = this.perfFx.dlyThrow ? 0.68 : Math.min(0.72, this.fxState.delayFeedback);
 
     this.reverbGain.gain.setTargetAtTime(revTarget, now, 0.03);
     this.delayGain.gain.setTargetAtTime(dlyTarget, now, 0.03);

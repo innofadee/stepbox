@@ -90,13 +90,15 @@ export function openFxXyModal(def, startCentered = false) {
     },
     dlyThrow: {
       lx: 'DLY MIX →', ly: '↑ FDBK',
-      get: () => [_ctx.state.fx.delayMix ?? 0.24, (_ctx.state.fx.delayFeedback ?? 0.44) / 0.85],
+      get: () => [_ctx.state.fx.delayMix ?? 0.24, (_ctx.state.fx.delayFeedback ?? 0.44) / 0.72],
       set: (x, y) => {
-        _ctx.state.fx.delayMix = Number(x.toFixed(2));
-        _ctx.state.fx.delayFeedback = Number((y * 0.85).toFixed(2));
-        _ctx.audio.updateFx(_ctx.state.fx, _ctx.state.bpm);
-        _ctx.scheduleSave();
-        return `DLY ${Math.round(_ctx.state.fx.delayMix * 100)}% · FB ${Math.round(_ctx.state.fx.delayFeedback * 100)}%`;
+        const mix = Number(clamp(x, 0, 0.9).toFixed(2));
+        const fb = Number(clamp(y * 0.72, 0, 0.72).toFixed(2));
+        if (_ctx.audio.delayGain && _ctx.audio.delayFeedback && _ctx.audio.ctx) {
+          _ctx.audio.delayGain.gain.setTargetAtTime(mix, _ctx.audio.ctx.currentTime, 0.02);
+          _ctx.audio.delayFeedback.gain.setTargetAtTime(fb, _ctx.audio.ctx.currentTime, 0.02);
+        }
+        return `DLY ${Math.round(mix * 100)}% · FB ${Math.round(fb * 100)}%`;
       },
       reset: () => {
         _ctx.state.fx.delayMix = 0.24;
@@ -304,10 +306,13 @@ export function renderFxView() {
             _ctx.audio.updateFx(_ctx.state.fx, _ctx.state.bpm);
             if (readoutEl) readoutEl.textContent = `REV ${Math.round(vx * 100)}% · ${_ctx.state.fx.reverbDecay.toFixed(1)}s`;
           } else if (def.key === 'dlyThrow') {
-            _ctx.state.fx.delayMix = Number(vx.toFixed(2));
-            _ctx.state.fx.delayFeedback = Number((vy * 0.85).toFixed(2));
-            _ctx.audio.updateFx(_ctx.state.fx, _ctx.state.bpm);
-            if (readoutEl) readoutEl.textContent = `DLY ${Math.round(vx * 100)}% · FB ${Math.round(vy * 85)}%`;
+            const mix = Number(clamp(vx, 0, 0.9).toFixed(2));
+            const fb = Number(clamp(vy * 0.72, 0, 0.72).toFixed(2));
+            if (_ctx.audio.delayGain && _ctx.audio.delayFeedback && _ctx.audio.ctx) {
+              _ctx.audio.delayGain.gain.setTargetAtTime(mix, _ctx.audio.ctx.currentTime, 0.02);
+              _ctx.audio.delayFeedback.gain.setTargetAtTime(fb, _ctx.audio.ctx.currentTime, 0.02);
+            }
+            if (readoutEl) readoutEl.textContent = `DLY ${Math.round(mix * 100)}% · FB ${Math.round(fb * 100)}%`;
           } else if (def.key === 'vinyl') {
             _ctx.state.fx.vinylAmount = Number(vy.toFixed(2));
             _ctx.audio.updateFx(_ctx.state.fx, _ctx.state.bpm);
@@ -345,10 +350,13 @@ export function renderFxView() {
           _ctx.audio.updateFx(_ctx.state.fx, _ctx.state.bpm);
           _ctx.showToast(`REV ${Math.round(_ctx.state.fx.reverbMix * 100)}% · ${_ctx.state.fx.reverbDecay.toFixed(1)}s`);
         } else if (def.key === 'dlyThrow') {
-          _ctx.state.fx.delayMix = Number(clamp(baseDly + dx * 0.8, 0, 1).toFixed(2));
-          _ctx.state.fx.delayFeedback = Number(clamp(baseFb + dy * 0.7, 0, 0.85).toFixed(2));
-          _ctx.audio.updateFx(_ctx.state.fx, _ctx.state.bpm);
-          _ctx.showToast(`DLY ${Math.round(_ctx.state.fx.delayMix * 100)}% · FB ${Math.round(_ctx.state.fx.delayFeedback * 100)}%`);
+          const mix = Number(clamp(baseDly + dx * 0.7, 0, 0.9).toFixed(2));
+          const fb = Number(clamp(baseFb + dy * 0.5, 0, 0.72).toFixed(2));
+          if (_ctx.audio.delayGain && _ctx.audio.delayFeedback && _ctx.audio.ctx) {
+            _ctx.audio.delayGain.gain.setTargetAtTime(mix, _ctx.audio.ctx.currentTime, 0.02);
+            _ctx.audio.delayFeedback.gain.setTargetAtTime(fb, _ctx.audio.ctx.currentTime, 0.02);
+          }
+          _ctx.showToast(`DLY ${Math.round(mix * 100)}% · FB ${Math.round(fb * 100)}%`);
         } else if (def.key === 'vinyl') {
           _ctx.state.fx.vinylAmount = Number(clamp(baseVnyl + dy * 0.9, 0, 1).toFixed(2));
           _ctx.audio.updateFx(_ctx.state.fx, _ctx.state.bpm);
@@ -387,11 +395,34 @@ export function renderFxView() {
       pad.addEventListener('pointermove', move);
       pad.addEventListener('pointerup', off);
       pad.addEventListener('pointercancel', off);
+      pad.addEventListener('lostpointercapture', off);
     }
     padGrid.appendChild(pad);
   });
 
-  // Reverb mode pills
+  // Global safety net so momentarily held FX never jam/hang on interrupted touch or tab switch
+  if (!window.__stepboxFxSafetyBound) {
+    window.__stepboxFxSafetyBound = true;
+    const panicNonLatch = () => {
+      if (_ctx.getFxLatch()) return;
+      let changed = false;
+      Object.keys(_ctx.audio.perfFx).forEach((k) => {
+        if (_ctx.audio.perfFx[k]) {
+          _ctx.audio.setPerfFx(k, false);
+          changed = true;
+        }
+      });
+      if (changed) {
+        $('fx-xy-modal')?.classList.add('hidden');
+        document.querySelectorAll('.perf-fx-pad.active').forEach((el) => el.classList.remove('active', 'xy-dragging'));
+      }
+    };
+    window.addEventListener('blur', panicNonLatch);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') panicNonLatch();
+    });
+    window.__stepboxPanicNonLatchFx = panicNonLatch;
+  }
   const revModes = $('reverb-mode-btns');
   revModes.innerHTML = '';
   ['room', 'spring', 'hall'].forEach((m) => {

@@ -5125,6 +5125,58 @@ select.compact-select {
   font-size: 0.64rem;
 }
 
+.strum-quick-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 68px;
+  flex-shrink: 0;
+}
+
+.strum-quick-btn {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border-radius: 8px;
+  border: 1.5px solid color-mix(in srgb, var(--track-color) 42%, var(--border));
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  color: var(--text);
+  font-family: var(--mono);
+  cursor: pointer;
+  padding: 2px;
+  touch-action: manipulation;
+  transition: transform 0.06s ease, background 0.06s ease, box-shadow 0.06s ease;
+}
+
+.strum-quick-btn.is-all {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 18%, var(--panel-2)), var(--panel));
+}
+
+.strum-quick-btn.pressed {
+  transform: scale(0.95);
+  background: var(--track-color);
+  color: #0b0813;
+  border-color: var(--track-color);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--track-color) 50%, transparent);
+}
+
+.strum-quick-btn .sq-lbl {
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+
+.strum-quick-btn .sq-sub {
+  font-size: 0.46rem;
+  font-weight: 700;
+  opacity: 0.72;
+}
+
 .strum-ctrl-row {
   display: flex;
   align-items: center;
@@ -5195,12 +5247,15 @@ select.compact-select {
 .transport-pos {
   width: 100%;
   max-width: 560px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   font-family: var(--mono);
   font-size: 0.62rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   color: var(--muted);
-  text-align: center;
   line-height: 1.25;
   padding: 1px 0;
   white-space: nowrap;
@@ -5208,6 +5263,320 @@ select.compact-select {
 
 .transport-pos.playing {
   color: var(--accent);
+}
+
+.transport-beat-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.beat-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  transition: transform 0.06s ease, background 0.06s ease, box-shadow 0.06s ease;
+}
+
+.beat-dot.down {
+  width: 8px;
+  height: 8px;
+}
+
+.beat-dot.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  transform: scale(1.22);
+  box-shadow: 0 0 8px var(--accent);
+}
+
+.beat-dot.down.active {
+  background: color-mix(in srgb, var(--accent) 72%, #ffffff);
+  border-color: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+}
+
+/* ============================================
+   MPC-STYLE BACKLIT DRUM PADS
+   ============================================ */
+.views.keys-docked #live-pads-wrap {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mpc-pad.is-roll {
+  border-style: dashed;
+}
+
+.views.keys-docked .mpc-pad {
+  padding: 6px 6px 5px;
+}
+
+.views.keys-docked .mpc-pad-short {
+  font-size: clamp(0.72rem, 2.8vw, 0.96rem);
+  letter-spacing: 0.02em;
+}
+
+.views.keys-docked .mpc-pad-label {
+  font-size: 0.46rem;
+}
+
+.mpc-pad {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+  text-align: left;
+  padding: 10px 10px 9px;
+  border-radius: 12px;
+  background:
+    radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--tc) 16%, rgba(255,255,255,0.06)), transparent 65%),
+    linear-gradient(180deg, #24212e 0%, #15131c 100%);
+  border: 1.5px solid color-mix(in srgb, var(--tc) 42%, var(--border));
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.12),
+    inset 0 -3px 8px rgba(0,0,0,0.45),
+    0 3px 10px rgba(0,0,0,0.35);
+  transition: transform 0.06s ease, box-shadow 0.08s ease, border-color 0.08s ease;
+  overflow: hidden;
+}
+
+.mpc-pad-led {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: var(--tc);
+  opacity: 0.72;
+  box-shadow: 0 0 8px var(--tc);
+}
+
+.mpc-pad-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 0.56rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.mpc-pad-short {
+  font-family: var(--mono);
+  font-size: clamp(1rem, 3.6vw, 1.45rem);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: var(--text);
+  margin: auto 0 2px;
+}
+
+.mpc-pad-label {
+  font-family: var(--mono);
+  font-size: 0.56rem;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--tc) 78%, var(--muted));
+  letter-spacing: 0.04em;
+}
+
+.mpc-pad.pressed {
+  transform: scale(0.96) translateY(1px);
+  border-color: var(--tc);
+  background:
+    radial-gradient(120% 100% at 50% 45%, color-mix(in srgb, var(--tc) 42%, transparent), transparent 72%),
+    linear-gradient(180deg, color-mix(in srgb, var(--tc) 26%, #24212e), #16131f);
+  box-shadow:
+    inset 0 2px 10px rgba(0,0,0,0.28),
+    0 0 18px color-mix(in srgb, var(--tc) 55%, transparent);
+}
+
+.mpc-pad.pressed .mpc-pad-led {
+  opacity: 1;
+  height: 5px;
+  box-shadow: 0 0 14px var(--tc);
+}
+
+.mpc-pad.is-muted {
+  opacity: 0.45;
+  filter: grayscale(0.5);
+}
+
+/* ============================================
+   KEYS HORIZONTAL SLIDE MODE
+   ============================================ */
+.keys-oct-scroller.slide-wide {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.keys-oct-scroller.slide-wide .oct-snap-row {
+  min-width: 165%;
+}
+
+.keys-oct-scroller.slide-wide .oct-snap-row .piano-board {
+  min-width: 100% !important;
+}
+
+/* ============================================
+   SONG CLICKABLE VOCAL PROMPT
+   ============================================ */
+.song-tl-empty-btn {
+  appearance: none;
+  border: 1px dashed color-mix(in srgb, var(--vc, var(--accent)) 55%, var(--border));
+  background: color-mix(in srgb, var(--vc, var(--accent)) 8%, transparent);
+  color: var(--text);
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 6px 10px;
+  width: 100%;
+  text-align: left;
+  font-family: var(--mono);
+  font-size: 0.62rem;
+}
+
+.song-tl-empty-btn:hover {
+  border-color: var(--vc, var(--accent));
+  background: color-mix(in srgb, var(--vc, var(--accent)) 16%, transparent);
+}
+
+/* ============================================
+   VISUALIZED VERTICAL MIXER CONSOLE STRIPS
+   ============================================ */
+#mixer-channels.mix-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
+  gap: 8px;
+}
+
+.mix-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 6px;
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--tc);
+  border-radius: 10px;
+}
+
+.mix-strip-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  width: 100%;
+}
+
+.mix-strip-id {
+  font-family: var(--mono);
+  font-size: 0.54rem;
+  color: var(--muted);
+}
+
+.mix-strip-name {
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: var(--text);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mix-strip-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 124px;
+  width: 100%;
+}
+
+.mix-vu {
+  position: relative;
+  width: 12px;
+  height: 112px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.mix-vu-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0%;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(0,0,0,0.45) 0px,
+      rgba(0,0,0,0.45) 1.5px,
+      transparent 1.5px,
+      transparent 6px
+    ),
+    linear-gradient(0deg, #22c55e 0%, #22c55e 62%, #fbbf24 78%, #ef4444 100%);
+  transition: height 0.04s linear;
+}
+
+.mix-vu-peak {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 0%;
+  height: 2px;
+  background: #ffffff;
+  border-radius: 1px;
+  opacity: 0.9;
+  box-shadow: 0 0 4px rgba(255,255,255,0.6);
+}
+
+.mix-fader-wrap {
+  height: 112px;
+  width: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mix-fader {
+  width: 108px;
+  height: 22px;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  margin: 0;
+  accent-color: var(--tc);
+  cursor: pointer;
+}
+
+.mix-strip-val {
+  font-family: var(--mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  color: var(--tc);
+}
+
+.mix-strip .mix-btns {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  width: 100%;
+}
+
+.mix-strip .mix-btns button {
+  padding: 4px 0;
+  font-size: 0.58rem;
+  font-weight: 800;
 }
 
 .strum-fret-cell:last-child {
