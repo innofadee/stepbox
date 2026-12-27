@@ -4703,6 +4703,10 @@ initSongUI({
     renderSongTimeline();
     renderSeqView();
   },
+  onToggleTrackMix: () => {
+    renderTrackList();
+    renderMixer();
+  },
   onAddVocalTrack: () => {
     addTrackOfType('vocal');
     renderSongTimeline();

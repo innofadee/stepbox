@@ -56,7 +56,7 @@ export function updateSongPlayhead(stepIdx, scheduledChainPos = null) {
   } else {
     const startBar = state.chainEnabled ? getCurrentChainStartBar(state, playheadChainPos) : 0;
     const barPos = startBar + frac * (ptnLen / 16);
-    head.style.left = `${Math.round(60 + barPos * lastBarPx)}px`;
+    head.style.left = `${Math.round(112 + barPos * lastBarPx)}px`;
   }
   head.style.display = 'block';
   if (isWrap) {
@@ -129,7 +129,7 @@ export function renderSongTimeline() {
   }
   if (!root) return;
 
-  const availW = Math.max(260, (root.clientWidth || 360) - 64);
+  const availW = Math.max(240, (root.clientWidth || 360) - 114);
   const minBarPx = 82;
   const barPx = Math.max(minBarPx, Math.floor(availW / Math.max(1, totalBars)));
   const totalWidth = Math.max(totalBars * barPx, availW);
@@ -295,22 +295,64 @@ export function renderSongTimeline() {
   const hasVocalTrack = state.tracks.some((t) => t.isVocal);
   const bpm = Math.max(40, state.bpm || 120);
   const secPerBar = (60 / bpm) * 4;
+  const hasSolo = state.tracks.some((t) => t.solo);
 
   state.tracks.forEach((track) => {
+    const isDimmed = hasSolo ? !track.solo : Boolean(track.mute);
     const row = document.createElement('div');
-    row.className = `song-tl-row ${track.mute ? 'is-muted' : ''}`;
+    row.className = `song-tl-row ${isDimmed ? 'is-muted' : ''} ${track.solo ? 'is-soloed' : ''}`;
+
+    const head = document.createElement('div');
+    head.className = 'song-tl-head';
 
     const label = document.createElement('button');
     label.type = 'button';
     label.className = `song-tl-label song-tl-track-label ${state.selectedTrack === track.id ? 'selected' : ''}`;
     label.style.setProperty('--tc', track.color || '#38bdf8');
-    label.innerHTML = `<span class="song-tl-dot"></span><span>${track.short || `T${track.id + 1}`}</span>`;
+    label.innerHTML = `<span class="song-tl-dot"></span><span class="song-tl-track-name">${track.short || `T${track.id + 1}`}</span>`;
     label.title = `Select ${track.name || track.short}`;
     label.addEventListener('click', () => {
       state.selectedTrack = track.id;
       _ctx.onSelectTrack?.();
     });
-    row.appendChild(label);
+    head.appendChild(label);
+
+    const msGroup = document.createElement('div');
+    msGroup.className = 'song-tl-ms';
+    const tName = track.name || track.short || `T${track.id + 1}`;
+
+    const muteBtn = document.createElement('button');
+    muteBtn.type = 'button';
+    muteBtn.className = `song-tl-ms-btn ${track.mute ? 'muted' : ''}`;
+    muteBtn.textContent = 'M';
+    muteBtn.title = `Mute ${tName}`;
+    muteBtn.setAttribute('aria-label', `Mute ${tName}`);
+    muteBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      track.mute = !track.mute;
+      scheduleSave();
+      _ctx.onToggleTrackMix?.();
+      renderSongTimeline();
+    });
+
+    const soloBtn = document.createElement('button');
+    soloBtn.type = 'button';
+    soloBtn.className = `song-tl-ms-btn ${track.solo ? 'soloed' : ''}`;
+    soloBtn.textContent = 'S';
+    soloBtn.title = `Solo ${tName}`;
+    soloBtn.setAttribute('aria-label', `Solo ${tName}`);
+    soloBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      track.solo = !track.solo;
+      scheduleSave();
+      _ctx.onToggleTrackMix?.();
+      renderSongTimeline();
+    });
+
+    msGroup.appendChild(muteBtn);
+    msGroup.appendChild(soloBtn);
+    head.appendChild(msGroup);
+    row.appendChild(head);
 
     if (track.isVocal) {
       const vocLane = document.createElement('div');
