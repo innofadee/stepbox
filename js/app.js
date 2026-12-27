@@ -176,7 +176,9 @@ let micRecTarget = null;
 let samplesHydrated = false;
 let sampleLibRecords = [];
 let keysOctLock = true;
-let keysSlideMode = false;
+let keysPanScrollLeft = null;
+let deckOpen = false;
+let userToggledDeck = false;
 let vocalRecorder = null;
 let vocalStream = null;
 let vocalChunks = [];
@@ -2075,12 +2077,67 @@ function renderScaleControls() {
 let lastLiveRecKey = '';
 let lastLiveRecTime = 0;
 
+function createContinuousKeyboardElements(board, startOct, octCount = 3) {
+  const whiteSemis = [0, 2, 4, 5, 7, 9, 11];
+  const blackAfterWhite = [
+    { semi: 1, after: 0 },
+    { semi: 3, after: 1 },
+    { semi: 6, after: 3 },
+    { semi: 8, after: 4 },
+    { semi: 10, after: 5 }
+  ];
+  const totalWhites = octCount * 7;
+  const keyEls = new Map();
+
+  for (let oIdx = 0; oIdx < octCount; oIdx++) {
+    const oct = startOct + oIdx;
+    whiteSemis.forEach((semi, wIdx) => {
+      const midiNote = (oct + 1) * 12 + semi;
+      const btn = document.createElement('div');
+      btn.setAttribute('role', 'button');
+      btn.className = 'piano-key white';
+      btn.dataset.note = String(midiNote);
+      if (scaleGlowEnabled) {
+        const sc = isNoteInScale(midiNote);
+        if (sc.inScale) btn.classList.add('in-scale');
+        if (sc.isRoot) btn.classList.add('root-note');
+      }
+      btn.textContent = wIdx === 0 ? `C${oct}` : NOTE_NAMES[semi];
+      keyEls.set(midiNote, btn);
+      board.appendChild(btn);
+    });
+  }
+
+  for (let oIdx = 0; oIdx < octCount; oIdx++) {
+    const oct = startOct + oIdx;
+    blackAfterWhite.forEach(({ semi, after }) => {
+      const midiNote = (oct + 1) * 12 + semi;
+      const globalWhite = oIdx * 7 + after;
+      const btn = document.createElement('div');
+      btn.setAttribute('role', 'button');
+      btn.className = 'piano-key black';
+      btn.dataset.note = String(midiNote);
+      btn.style.left = `${((globalWhite + 1) / totalWhites) * 100}%`;
+      if (scaleGlowEnabled) {
+        const sc = isNoteInScale(midiNote);
+        if (sc.inScale) btn.classList.add('in-scale');
+        if (sc.isRoot) btn.classList.add('root-note');
+      }
+      btn.textContent = NOTE_NAMES[semi];
+      keyEls.set(midiNote, btn);
+      board.appendChild(btn);
+    });
+  }
+  return keyEls;
+}
+
 function renderPianoRow(board, startOctave) {
   if (!board) return;
   board.innerHTML = '';
   board.classList.toggle('gliss-active', pianoGlissEnabled);
 
-  const keyEls = createOctaveKeyElements(board, startOctave, { tag: 'div' });
+  const clampedStart = Math.max(0, Math.min(5, startOctave - 1));
+  const keyEls = createContinuousKeyboardElements(board, clampedStart, 3);
 
   const releaseNotesForRec = (rec) => {
     const relNotes = Array.isArray(rec?.notes) && rec.notes.length ? rec.notes : [rec?.note];
@@ -2180,6 +2237,7 @@ function renderPianoRow(board, startOctave) {
   };
 
   board.onpointerdown = (e) => {
+    if (!keysOctLock) return; // In PAN mode, allow free 2D XY scrolling without playing notes
     const target = e.target.closest('.piano-key');
     if (!target) return;
     if (pianoGlissEnabled) {
@@ -2217,7 +2275,7 @@ function renderKeyboard() {
   const lockBtn = $('btn-keys-oct-lock');
   if (lockBtn) {
     lockBtn.classList.toggle('active', keysOctLock);
-    lockBtn.textContent = keysOctLock ? 'OCT LOCK' : 'SWIPE ON';
+    lockBtn.textContent = keysOctLock ? 'LOCK' : 'PAN';
   }
   const splitBtn = $('btn-keys-split-chord');
   if (splitBtn) splitBtn.classList.toggle('active', keysSplitChord);
@@ -2306,7 +2364,14 @@ function renderKeyboard() {
     updateRailHighlight(octs[Math.max(0, Math.min(octs.length - 2, idx))]);
   };
 
-  window.requestAnimationFrame(() => snapToTopOct(upperOctave, false));
+  window.requestAnimationFrame(() => {
+    snapToTopOct(upperOctave, false);
+    const targetLeft = typeof keysPanScrollLeft === 'number' ? keysPanScrollLeft : scroller.clientWidth;
+    scroller.scrollLeft = Math.max(0, targetLeft);
+  });
+  scroller.addEventListener('scroll', () => {
+    if (!keysOctLock) keysPanScrollLeft = scroller.scrollLeft;
+  }, { passive: true });
 }
 
 function renderLivePads() {
@@ -2436,6 +2501,13 @@ function switchView(view) {
   }
   const workspaceEl = document.querySelector('.workspace');
   if (workspaceEl) workspaceEl.classList.toggle('song-focus', view === 'song');
+  if (!userToggledDeck) {
+    deckOpen = (view === 'keys');
+    const shell = document.querySelector('.app-shell');
+    const dBtn = $('btn-deck-toggle');
+    if (shell) shell.classList.toggle('deck-collapsed', !deckOpen);
+    if (dBtn) dBtn.classList.toggle('active', deckOpen);
+  }
   document.querySelectorAll('.view').forEach((el) => el.classList.toggle('active', el.id === `view-${view}`));
   document.querySelectorAll('.tab-btn').forEach((btn) => btn.classList.toggle('active', btn.dataset.view === view));
   if (view === 'seq') renderSeqView();
@@ -2747,7 +2819,6 @@ function bindEvents() {
   // Skiff Hardware Modifier Buttons (DECK / SHIFT / BPM LOCK / THEME)
   const appShell = document.querySelector('.app-shell');
   const deckBtn = $('btn-deck-toggle');
-  let deckOpen = false;
   const syncDeckUI = () => {
     if (appShell) appShell.classList.toggle('deck-collapsed', !deckOpen);
     if (deckBtn) deckBtn.classList.toggle('active', deckOpen);
@@ -2755,6 +2826,7 @@ function bindEvents() {
   syncDeckUI();
   if (deckBtn) {
     deckBtn.addEventListener('click', () => {
+      userToggledDeck = true;
       deckOpen = !deckOpen;
       syncDeckUI();
       showToast(deckOpen ? 'OLED & K1–K4 deck shown' : 'Deck hidden — more play space');
@@ -4052,18 +4124,8 @@ function bindEvents() {
       const scroller = $('keys-oct-scroller');
       if (scroller) scroller.classList.toggle('scroll-locked', keysOctLock);
       $('btn-keys-oct-lock').classList.toggle('active', keysOctLock);
-      $('btn-keys-oct-lock').textContent = keysOctLock ? 'OCT LOCK' : 'SWIPE ON';
-      showToast(keysOctLock ? 'Keys scroll locked — use O1–O6 rail' : 'Swipe keyboards vertically to shift octaves');
-    });
-  }
-  if ($('btn-keys-slide')) {
-    $('btn-keys-slide').addEventListener('click', () => {
-      keysSlideMode = !keysSlideMode;
-      const scroller = $('keys-oct-scroller');
-      if (scroller) scroller.classList.toggle('slide-wide', keysSlideMode);
-      $('btn-keys-slide').classList.toggle('active', keysSlideMode);
-      $('btn-keys-slide').textContent = keysSlideMode ? 'SLIDE ON' : 'SLIDE';
-      showToast(keysSlideMode ? 'Horizontal slide enabled — wider keys' : 'Fit full octave to screen');
+      $('btn-keys-oct-lock').textContent = keysOctLock ? 'LOCK' : 'PAN';
+      showToast(keysOctLock ? 'LOCK: tap keys to play' : 'PAN: drag keyboard left/right & up/down');
     });
   }
 

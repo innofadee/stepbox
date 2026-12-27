@@ -5409,19 +5409,29 @@ select.compact-select {
 }
 
 /* ============================================
-   KEYS HORIZONTAL SLIDE MODE
+   2D CONTINUOUS KEYS VIEWPORT (LOCK / PAN)
    ============================================ */
-.keys-oct-scroller.slide-wide {
+#keys-oct-scroller {
   overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+  overflow-y: auto;
 }
 
-.keys-oct-scroller.slide-wide .oct-snap-row {
-  min-width: 165%;
+#keys-oct-scroller.scroll-locked {
+  overflow-x: hidden;
+  overflow-y: hidden;
 }
 
-.keys-oct-scroller.slide-wide .oct-snap-row .piano-board {
+#keys-oct-scroller .oct-snap-row {
+  min-width: 300%;
+}
+
+#keys-oct-scroller .oct-snap-row .piano-board {
+  width: 100%;
   min-width: 100% !important;
+}
+
+#keys-oct-scroller .oct-snap-row .piano-key.black {
+  width: 3.1%;
 }
 
 /* ============================================

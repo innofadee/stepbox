@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stepbox-v101';
+const CACHE_NAME = 'stepbox-v102';
 const ASSETS = [
   './',
   './index.html',
