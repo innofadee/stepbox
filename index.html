@@ -705,7 +705,7 @@
                   <input id="input-import-json" type="file" accept="application/json" hidden />
                 </label>
                 <button id="btn-load-demo" class="btn-chip" type="button">LOAD DEMO</button>
-                <button id="btn-reset-all" class="btn-chip btn-danger-soft" type="button">RESET ALL</button>
+                <button id="btn-reset-all" class="btn-chip btn-danger-soft" type="button">CLEAR ALL</button>
               </div>
               <div id="install-hint" class="install-hint hidden">
                 <button id="btn-install-pwa" class="btn-chip btn-accent" type="button">INSTALL APP</button>
@@ -739,6 +739,7 @@
 
     <!-- Thumb-friendly Bottom Transport Bar (above tabs) -->
     <div class="bottom-transport" role="region" aria-label="Playback Transport">
+      <div id="transport-pos" class="transport-pos" title="Pattern · Bar · Beat">PTN A · BAR 1 · BEAT 1</div>
       <div class="transport-controls">
         <button id="btn-play" class="btn-transport btn-play" type="button" aria-label="Play or Stop">
           <span class="icon-play">▶</span>

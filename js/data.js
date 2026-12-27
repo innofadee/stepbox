@@ -236,6 +236,47 @@ function setSteps(arr, indices, notes, vel = 0.85, prob = 100) {
   });
 }
 
+export function createBlankProject() {
+  const tracks = createDefaultTracks();
+  const patterns = PATTERN_NAMES.map((name) => createEmptyPattern(name, 16, tracks));
+  return {
+    version: 2,
+    theme: 'eva01',
+    bpm: 118,
+    bpmLock: false,
+    swing: 0,
+    humanize: 0,
+    currentPattern: 0,
+    selectedTrack: 0,
+    chainEnabled: false,
+    chain: [0],
+    stagedMutesMode: false,
+    vocalTakes: [],
+    scale: { root: 0, type: 'minor', octave: 3 },
+    fx: {
+      master: 0.86,
+      reverbMode: 'hall',
+      reverbMix: 0.2,
+      reverbDecay: 2.2,
+      delayMix: 0.14,
+      delayTime: 0.25,
+      delayFeedback: 0.3,
+      delayFilter: 3200,
+      modMode: 'off',
+      modMix: 0.3,
+      modRate: 0.42,
+      vinylAmount: 0.0
+    },
+    midi: {
+      enabled: false,
+      sendClock: false,
+      outputId: ''
+    },
+    tracks,
+    patterns
+  };
+}
+
 export function createDemoProject() {
   const tracks = createDefaultTracks();
   const patterns = PATTERN_NAMES.map((name) => createEmptyPattern(name, 16, tracks));

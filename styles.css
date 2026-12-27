@@ -4191,9 +4191,11 @@ select.compact-select {
    ============================================ */
 .bottom-transport {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 5px 8px;
+  gap: 3px;
+  padding: 3px 8px 5px;
   background: color-mix(in srgb, var(--bg) 60%, var(--panel));
   border-top: 1px solid var(--border);
   flex-shrink: 0;
@@ -5188,6 +5190,24 @@ select.compact-select {
 .strum-fret-cell.is-open {
   background: rgba(255, 255, 255, 0.03);
   border-left: 2px solid rgba(255, 255, 255, 0.28);
+}
+
+.transport-pos {
+  width: 100%;
+  max-width: 560px;
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.25;
+  padding: 1px 0;
+  white-space: nowrap;
+}
+
+.transport-pos.playing {
+  color: var(--accent);
 }
 
 .strum-fret-cell:last-child {

@@ -6,6 +6,7 @@ import {
   SCALES,
   SKIFF_THEMES,
   SYNTH_ENGINES,
+  createBlankProject,
   createDemoProject,
   createDrumTrack,
   createEmptyDrumLanes,
@@ -696,10 +697,29 @@ const display = new MiniDisplay(
   () => shiftActive
 );
 
+function updateTransportPos(stepIdx = -1, chainPos = null) {
+  const el = $('transport-pos');
+  if (!el) return;
+  const ptnLabel = PATTERN_NAMES[state.currentPattern] || 'A';
+  if (stepIdx < 0 || !sequencer.isPlaying) {
+    el.textContent = `PTN ${ptnLabel} · BAR 1 · BEAT 1`;
+    el.classList.remove('playing');
+    return;
+  }
+  const step = Math.max(0, Number(stepIdx) || 0);
+  const activeChainPos = typeof chainPos === 'number' ? chainPos : sequencer.chainPos;
+  const startBar = state.chainEnabled ? getCurrentChainStartBar(state, activeChainPos) : 0;
+  const bar = Math.floor(startBar + step / 16) + 1;
+  const beat = (Math.floor(step / 4) % 4) + 1;
+  el.textContent = `PTN ${ptnLabel} · BAR ${bar} · BEAT ${beat}`;
+  el.classList.add('playing');
+}
+
 function updatePlayingStepHighlight(stepIdx, chainPos = null) {
   document.querySelectorAll('.step-pad, .drum-step-cell, .step-key-btn').forEach((el) => {
     el.classList.toggle('playing', Number(el.dataset.step) === stepIdx);
   });
+  updateTransportPos(stepIdx, chainPos);
   if (currentView === 'song') updateSongPlayhead(stepIdx, chainPos);
 }
 
@@ -730,6 +750,7 @@ function renderPatternBar() {
     wrap.appendChild(btn);
   });
   $('pattern-length').value = String(getCurrentPattern().length || 16);
+  updateTransportPos(sequencer.isPlaying ? sequencer.displayStep : -1);
 }
 
 let managingTrackIdx = -1;
@@ -4071,21 +4092,27 @@ function bindEvents() {
 
   $('btn-reset-all').addEventListener('click', async () => {
     const ok = await showAppDialog({
-      title: 'RESET PROJECT',
-      message: 'Reset all patterns and settings back to the default demo project?',
-      confirmText: 'RESET',
+      title: 'CLEAR ALL',
+      message: 'Clear all patterns and start with a blank project?',
+      confirmText: 'CLEAR ALL',
       danger: true
     });
     if (!ok) return;
     clearProjectStorage();
     sequencer.stop();
+    $('btn-play').classList.remove('playing');
+    $('btn-play').querySelector('.icon-play').textContent = '▶';
+    $('btn-play').querySelector('.label').textContent = 'PLAY';
     clearTransientRuntime();
-    Object.assign(state, createDemoProject());
+    const keepTheme = state.theme;
+    Object.assign(state, createBlankProject(), { theme: keepTheme });
+    sequencer.chainPos = 0;
+    resetSongPlayhead(0);
     currentPage = 0;
     selectedStepIdx = 0;
     saveProject(state);
     renderAll();
-    showToast('Project reset');
+    showToast('Started blank project');
   });
 
   // Desktop piano keyboard shortcuts (real piano mapping)
