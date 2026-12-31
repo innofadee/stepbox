@@ -524,8 +524,6 @@ export function renderMelodicPads() {
   const { root, intervals } = getScaleInfo();
 
   ctrlBar.innerHTML = '';
-  const octGrp = document.createElement('div');
-  octGrp.className = 'alt-pad-ctrl-group';
   const octDn = document.createElement('button');
   octDn.type = 'button';
   octDn.className = 'btn-chip';
@@ -547,18 +545,16 @@ export function renderMelodicPads() {
     haptic(5);
     renderMelodicPads();
   });
-  octGrp.append(octDn, octLbl, octUp);
-
   const modeBtn = document.createElement('button');
   modeBtn.type = 'button';
   modeBtn.className = `btn-chip ${melodicPadScaleLock ? 'active' : ''}`;
-  modeBtn.textContent = melodicPadScaleLock ? 'SCALE LOCK' : 'CHROMATIC';
+  modeBtn.textContent = melodicPadScaleLock ? 'SCALE LOCK' : 'CHROM';
   modeBtn.addEventListener('click', () => {
     melodicPadScaleLock = !melodicPadScaleLock;
     haptic(6);
     renderMelodicPads();
   });
-  ctrlBar.append(octGrp, modeBtn);
+  ctrlBar.append(octDn, octLbl, octUp, modeBtn);
 
   gridEl.innerHTML = '';
   const baseMidi = (melodicPadOct + 1) * 12 + root;
@@ -608,8 +604,6 @@ export function renderHexPad() {
   const { root, intervals } = getScaleInfo();
 
   ctrlBar.innerHTML = '';
-  const octGrp = document.createElement('div');
-  octGrp.className = 'alt-pad-ctrl-group';
   const octDn = document.createElement('button');
   octDn.type = 'button';
   octDn.className = 'btn-chip';
@@ -631,10 +625,6 @@ export function renderHexPad() {
     haptic(5);
     renderHexPad();
   });
-  octGrp.append(octDn, octLbl, octUp);
-
-  const rightGrp = document.createElement('div');
-  rightGrp.className = 'alt-pad-ctrl-group';
   const layoutBtn = document.createElement('button');
   layoutBtn.type = 'button';
   layoutBtn.className = 'btn-chip active';
@@ -648,14 +638,14 @@ export function renderHexPad() {
   const dimBtn = document.createElement('button');
   dimBtn.type = 'button';
   dimBtn.className = `btn-chip ${hexDimOutScale ? 'active' : ''}`;
-  dimBtn.textContent = 'SCALE GLOW';
+  dimBtn.textContent = 'GLOW';
+  dimBtn.title = 'Dim out-of-scale notes';
   dimBtn.addEventListener('click', () => {
     hexDimOutScale = !hexDimOutScale;
     haptic(5);
     renderHexPad();
   });
-  rightGrp.append(layoutBtn, dimBtn);
-  ctrlBar.append(octGrp, rightGrp);
+  ctrlBar.append(octDn, octLbl, octUp, layoutBtn, dimBtn);
 
   gridEl.innerHTML = '';
   const rows = 5;

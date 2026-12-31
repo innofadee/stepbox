@@ -2006,7 +2006,13 @@ function syncKeysModeForTrack() {
   if ($('strum-wrap')) $('strum-wrap').classList.toggle('hidden', !showStrum);
   if ($('melodic-pads-wrap')) $('melodic-pads-wrap').classList.toggle('hidden', !showPads);
   if ($('hex-pad-wrap')) $('hex-pad-wrap').classList.toggle('hidden', !showHex);
-  if ($('piano-toolbar')) $('piano-toolbar').classList.toggle('hidden', isDrum || showPads || showHex);
+  if ($('piano-toolbar')) $('piano-toolbar').classList.toggle('hidden', isDrum);
+  if ($('btn-keys-oct-lock')) $('btn-keys-oct-lock').classList.toggle('hidden', showPads || showHex);
+  if ($('keys-chord-select')) $('keys-chord-select').classList.toggle('hidden', showPads || showHex);
+  if ($('btn-keys-split-chord')) $('btn-keys-split-chord').classList.toggle('hidden', showPads || showHex);
+  if ($('btn-keys-opts-toggle')) $('btn-keys-opts-toggle').classList.toggle('hidden', showPads || showHex);
+  if ($('mpads-ctrl-bar')) $('mpads-ctrl-bar').classList.toggle('hidden', !showPads);
+  if ($('hex-ctrl-bar')) $('hex-ctrl-bar').classList.toggle('hidden', !showHex);
   if ($('keys-extra-opts')) $('keys-extra-opts').classList.toggle('hidden', !showKeys || !keysOptsOpen);
   if ($('scale-controls')) $('scale-controls').classList.toggle('hidden', isDrum);
   if ($('live-pads-wrap')) $('live-pads-wrap').classList.toggle('hidden', !isDrum);

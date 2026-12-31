@@ -553,6 +553,8 @@
             <select id="keys-chord-select" class="compact-select" aria-label="One-tap chord mode"></select>
             <button id="btn-keys-split-chord" class="btn-chip" type="button" title="Lower keyboard single notes, upper keyboard chords">SPLIT UP</button>
             <button id="btn-keys-opts-toggle" class="btn-chip" type="button" title="Show or hide extra keyboard options">OPTS ▾</button>
+            <div id="mpads-ctrl-bar" class="alt-pad-inline-ctrl hidden"></div>
+            <div id="hex-ctrl-bar" class="alt-pad-inline-ctrl hidden"></div>
           </div>
           <div id="keys-extra-opts" class="piano-toolbar keys-extra-opts hidden">
             <button id="btn-piano-gliss" class="btn-chip" type="button" title="Toggle slide/glissando vs tap">PLAY</button>
@@ -592,12 +594,10 @@
           </div>
 
           <div id="melodic-pads-wrap" class="melodic-pads-wrap hidden" aria-label="16-Pad Melodic Grid">
-            <div id="mpads-ctrl-bar" class="alt-pad-ctrl-bar"></div>
             <div id="mpads-grid" class="mpads-grid" role="application" aria-label="Play melodic notes on 16 pads"></div>
           </div>
 
           <div id="hex-pad-wrap" class="hex-pad-wrap hidden" aria-label="Hexagonal Harmonic Table Pad">
-            <div id="hex-ctrl-bar" class="alt-pad-ctrl-bar"></div>
             <div id="hex-grid" class="hex-grid" role="application" aria-label="Play isomorphic chords and melodies on hexagonal pads"></div>
           </div>
 
