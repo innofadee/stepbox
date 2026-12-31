@@ -106,6 +106,8 @@ import {
   fireAutoStrumStepFromSeq,
   initKeysUI,
   isAutoStrumOn,
+  renderHexPad,
+  renderMelodicPads,
   renderStrumPad,
   stopAutoStrum
 } from './ui-keys.js';
@@ -148,7 +150,7 @@ let liveArpEnabled = false;
 let keysChordId = 'single';
 let seqChordMode = 'single';
 let keysSplitChord = false;
-let keysStrumMode = false;
+let keysPlayMode = 'keys'; // 'keys' | 'strum' | 'pads' | 'hex'
 let keysOptsOpen = false;
 let drumViewMode = window.innerWidth < 720 ? 'pads' : 'matrix';
 let vocalViewMode = 'rec'; // 'rec' (timeline recorder) | 'seq' (sampler step sequencer)
@@ -678,7 +680,7 @@ const sequencer = new Sequencer(
     }
   },
   (stepIdx, time) => {
-    if (isAutoStrumOn() && stepIdx % 2 === 0 && currentView === 'keys' && keysStrumMode) {
+    if (isAutoStrumOn() && stepIdx % 2 === 0 && currentView === 'keys' && keysPlayMode === 'strum') {
       fireAutoStrumStepFromSeq(time);
     }
     if (stepIdx === 0) {
@@ -1992,18 +1994,27 @@ function getKeysChordNotes(rootNote, rowOctave = null) {
 function syncKeysModeForTrack() {
   const track = getSelectedTrack();
   const isDrum = Boolean(track.isDrum);
-  const showStrum = !isDrum && keysStrumMode;
+  const mode = isDrum ? 'drum' : keysPlayMode;
+  const showKeys = mode === 'keys';
+  const showStrum = mode === 'strum';
+  const showPads = mode === 'pads';
+  const showHex = mode === 'hex';
   if (!showStrum) stopAutoStrum();
-  if ($('keys-title')) $('keys-title').textContent = isDrum ? '16 PADS' : (showStrum ? 'STRUM' : 'DUAL KEYS');
-  if ($('dual-keys-wrap')) $('dual-keys-wrap').classList.toggle('hidden', isDrum || showStrum);
+  const titleMap = { drum: '16 PADS', keys: 'DUAL KEYS', strum: 'STRUM', pads: 'MELODY PADS', hex: 'HEX PAD' };
+  if ($('keys-title')) $('keys-title').textContent = titleMap[mode] || 'DUAL KEYS';
+  if ($('dual-keys-wrap')) $('dual-keys-wrap').classList.toggle('hidden', !showKeys);
   if ($('strum-wrap')) $('strum-wrap').classList.toggle('hidden', !showStrum);
-  if ($('piano-toolbar')) $('piano-toolbar').classList.toggle('hidden', isDrum);
-  if ($('keys-extra-opts')) $('keys-extra-opts').classList.toggle('hidden', isDrum || !keysOptsOpen);
+  if ($('melodic-pads-wrap')) $('melodic-pads-wrap').classList.toggle('hidden', !showPads);
+  if ($('hex-pad-wrap')) $('hex-pad-wrap').classList.toggle('hidden', !showHex);
+  if ($('piano-toolbar')) $('piano-toolbar').classList.toggle('hidden', isDrum || showPads || showHex);
+  if ($('keys-extra-opts')) $('keys-extra-opts').classList.toggle('hidden', !showKeys || !keysOptsOpen);
   if ($('scale-controls')) $('scale-controls').classList.toggle('hidden', isDrum);
   if ($('live-pads-wrap')) $('live-pads-wrap').classList.toggle('hidden', !isDrum);
   if ($('keys-mode-switch')) $('keys-mode-switch').classList.toggle('hidden', isDrum);
-  if ($('btn-keys-mode-keys')) $('btn-keys-mode-keys').classList.toggle('active', !showStrum);
+  if ($('btn-keys-mode-keys')) $('btn-keys-mode-keys').classList.toggle('active', showKeys);
   if ($('btn-keys-mode-strum')) $('btn-keys-mode-strum').classList.toggle('active', showStrum);
+  if ($('btn-keys-mode-pads')) $('btn-keys-mode-pads').classList.toggle('active', showPads);
+  if ($('btn-keys-mode-hex')) $('btn-keys-mode-hex').classList.toggle('active', showHex);
   if ($('btn-keys-opts-toggle')) {
     $('btn-keys-opts-toggle').classList.toggle('active', keysOptsOpen);
     $('btn-keys-opts-toggle').textContent = keysOptsOpen ? 'OPTS ▴' : 'OPTS ▾';
@@ -2012,15 +2023,23 @@ function syncKeysModeForTrack() {
 
   const hint = $('keys-hint');
   if (hint) {
-    hint.innerHTML = isDrum
-      ? 'Row 1 (bottom): <strong>Core</strong> · Row 2: <strong>Accent/Ghost</strong> · Row 3 (dashed): <strong>Hold-to-Roll</strong> · Top: <strong>Tuned Perc</strong>.'
-      : (showStrum
-        ? 'Tap a chord degree above · Swipe up/down across strings to strum.'
-        : 'Use <strong>O0–O7 rail</strong> to shift octaves · Tap <strong>STRUM</strong> for guitar swipe.');
+    if (isDrum) {
+      hint.innerHTML = 'Row 1 (bottom): <strong>Core</strong> · Row 2: <strong>Accent/Ghost</strong> · Row 3 (dashed): <strong>Hold-to-Roll</strong> · Top: <strong>Tuned Perc</strong>.';
+    } else if (showStrum) {
+      hint.innerHTML = 'Tap a chord degree above · Swipe up/down across strings to strum.';
+    } else if (showPads) {
+      hint.innerHTML = '4×4 melodic pads locked to current scale · Slide across pads or press chords.';
+    } else if (showHex) {
+      hint.innerHTML = 'Isomorphic hex grid: <strong>Harmonic</strong> triad clusters or <strong>Wicki-Hayden</strong> scale layout.';
+    } else {
+      hint.innerHTML = 'Use <strong>O0–O7 rail</strong> to shift octaves · Try <strong>STRUM</strong>, <strong>PADS</strong>, or <strong>HEX</strong>.';
+    }
   }
 
   if (isDrum) renderLivePads();
   else if (showStrum) renderStrumPad();
+  else if (showPads) renderMelodicPads();
+  else if (showHex) renderHexPad();
   else renderKeyboard();
 }
 
@@ -2078,7 +2097,7 @@ function openPresetPickerModal() {
     const curPreset = SYNTH_PRESETS.find((x) => x.id === track.presetId);
     const defaultCat = curPreset?.cat === 'guitar'
       ? 'guitar'
-      : (['bass', 'fm', 'pad', 'lead', 'pluck', 'lofi'].includes(track.engine) ? track.engine : 'all');
+      : (['bass', 'fm', 'pad', 'lead', 'pluck', 'guitar', 'lofi'].includes(track.engine) ? track.engine : 'all');
     selectedPresetCat = defaultCat;
 
     const renderList = () => {
@@ -4149,7 +4168,9 @@ function bindEvents() {
     scaleGlowEnabled = !scaleGlowEnabled;
     $('btn-scale-glow').classList.toggle('active', scaleGlowEnabled);
     renderKeyboard();
-    if (keysStrumMode) renderStrumPad();
+    if (keysPlayMode === 'strum') renderStrumPad();
+    else if (keysPlayMode === 'pads') renderMelodicPads();
+    else if (keysPlayMode === 'hex') renderHexPad();
     if (currentView === 'seq') renderStepEditor();
   });
   if ($('btn-piano-arp')) {
@@ -4222,7 +4243,9 @@ function bindEvents() {
     scheduleSave();
     renderScaleControls();
     renderKeyboard();
-    if (keysStrumMode) renderStrumPad();
+    if (keysPlayMode === 'strum') renderStrumPad();
+    else if (keysPlayMode === 'pads') renderMelodicPads();
+    else if (keysPlayMode === 'hex') renderHexPad();
     if (currentView === 'seq') renderStepEditor();
   };
   $('scale-root').addEventListener('change', (e) => {
@@ -4262,14 +4285,14 @@ function bindEvents() {
   }
   if ($('btn-keys-mode-keys')) {
     $('btn-keys-mode-keys').addEventListener('click', () => {
-      keysStrumMode = false;
+      keysPlayMode = 'keys';
       haptic(6);
       syncKeysModeForTrack();
     });
   }
   if ($('btn-keys-mode-strum')) {
     $('btn-keys-mode-strum').addEventListener('click', () => {
-      keysStrumMode = true;
+      keysPlayMode = 'strum';
       haptic(8);
       // Auto-map a guitar preset if the current track isn't already a guitar sound
       const track = getSelectedTrack();
@@ -4284,6 +4307,22 @@ function bindEvents() {
       } else {
         showToast('STRUM mode: tap chords & strum buttons');
       }
+      syncKeysModeForTrack();
+    });
+  }
+  if ($('btn-keys-mode-pads')) {
+    $('btn-keys-mode-pads').addEventListener('click', () => {
+      keysPlayMode = 'pads';
+      haptic(6);
+      showToast('PADS mode: 16 melodic pads');
+      syncKeysModeForTrack();
+    });
+  }
+  if ($('btn-keys-mode-hex')) {
+    $('btn-keys-mode-hex').addEventListener('click', () => {
+      keysPlayMode = 'hex';
+      haptic(6);
+      showToast('HEX mode: Harmonic Table isomorphic pad');
       syncKeysModeForTrack();
     });
   }

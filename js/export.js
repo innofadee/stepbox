@@ -160,6 +160,58 @@ function renderOfflineSynth(ctx, dest, sampleBuffers, track, note, vel, t, gateS
     return;
   }
   const freq = midiToFreq(note + (track.tune || 0));
+  if (track.engine === 'guitar') {
+    const sr = ctx.sampleRate || 44100;
+    const baseDecay = Math.max(0.35 + (track.decay ?? 0.55) * 1.35, gateSec ? gateSec * 1.25 : 0);
+    const len = Math.max(256, Math.floor(sr * Math.min(2.2, baseDecay + 0.2)));
+    const buf = ctx.createBuffer(1, len, sr);
+    const out = buf.getChannelData(0);
+    const safeFreq = Math.max(55, Math.min(1800, freq));
+    const periodF = Math.max(4, sr / safeFreq);
+    const periodInt = Math.ceil(periodF) + 2;
+    const dBuf = new Float32Array(periodInt);
+    const exLen = Math.max(4, Math.floor(periodF));
+    const bright = Math.max(0.1, Math.min(1, track.filter ?? 0.72));
+    let lpS = 0;
+    for (let i = 0; i < exLen; i++) {
+      lpS += (0.25 + bright * 0.5) * ((Math.random() * 2 - 1) - lpS);
+      dBuf[i] = lpS * 0.85 + Math.sin((2 * Math.PI * i) / periodF) * 0.2;
+    }
+    const damp = Math.min(0.998, Math.max(0.96, 0.985 + (track.decay ?? 0.55) * 0.012));
+    let wi = exLen % periodInt;
+    let peak = 0.001;
+    for (let i = 0; i < len; i++) {
+      let rp = wi - periodF;
+      while (rp < 0) rp += periodInt;
+      const r0 = Math.floor(rp) % periodInt;
+      const r1 = (r0 + 1) % periodInt;
+      const frac = rp - Math.floor(rp);
+      const y = damp * (0.5 * (dBuf[r0] + frac * (dBuf[r1] - dBuf[r0])) + 0.5 * dBuf[r1]);
+      dBuf[wi] = y;
+      wi = (wi + 1) % periodInt;
+      out[i] = y;
+      const ay = Math.abs(y);
+      if (ay > peak) peak = ay;
+    }
+    const norm = peak > 0.001 ? Math.min(1.5, 0.85 / peak) : 1;
+    for (let i = 0; i < len; i++) out[i] *= norm;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const body = ctx.createBiquadFilter();
+    body.type = 'peaking';
+    body.frequency.setValueAtTime(130, t);
+    body.gain.value = 4.2;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(0.7, t + 0.002);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + baseDecay);
+    src.connect(body);
+    body.connect(env);
+    routeOffline(ctx, dest, env, vel * (track.level ?? 0.78), track.pan || 0);
+    src.start(t);
+    src.stop(t + baseDecay + 0.05);
+    return;
+  }
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
   filter.frequency.setValueAtTime(280 + (track.filter ?? 0.65) * 5200, t);

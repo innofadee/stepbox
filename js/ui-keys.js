@@ -8,6 +8,11 @@ let autoStrumTimer = null;
 let autoStrumTick = 0;
 let autoStrumOn = false;
 let autoStrumPatternId = 'd-du';
+let melodicPadOct = 3;
+let melodicPadScaleLock = true;
+let hexPadOct = 3;
+let hexLayoutMode = 'harmonic'; // 'harmonic' | 'wicki'
+let hexDimOutScale = true;
 const FRET_OFFSETS = [3, 2, 1, 0]; // Right-handed layout: F3 | F2 | F1 | OPEN (OPEN right under right thumb)
 
 // Standard guitar open tuning: E2 A2 D3 G3 B3 E4
@@ -431,4 +436,257 @@ export function renderStrumPad() {
   };
   stringsEl.onpointerup = endStrum;
   stringsEl.onpointercancel = endStrum;
+}
+
+const ROMAN_DEG = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+
+function triggerAltPadNote(note, vel = 0.84, el = null, tag = 'PAD') {
+  const track = _ctx?.getSelectedTrack?.();
+  if (!track || track.isDrum) return;
+  const clamped = Math.max(24, Math.min(96, Math.round(note)));
+  _ctx.audio.unlock();
+  const audioT = _ctx.audio.ctx ? _ctx.audio.ctx.currentTime + 0.002 : null;
+  _ctx.audio.trigger(track, clamped, vel, audioT, 0.56);
+  _ctx.audio.noteEvent(track.id, `${tag} ${midiToName(clamped)}`);
+  if (_ctx.midi.enabled && track.midiEnabled) {
+    _ctx.midi.sendNote(track.midiChannel, clamped + (track.tune || 0), vel, 380, performance.now());
+  }
+  if (el) {
+    el.classList.add('hit');
+    window.setTimeout(() => el.classList.remove('hit'), 150);
+  }
+  haptic(6);
+
+  if (_ctx.isRecording()) {
+    const ptnLen = _ctx.getCurrentPattern().length || 16;
+    const snapped = _ctx.sequencer.isPlaying ? _ctx.sequencer.getNearestStep(ptnLen) : -1;
+    const targetStep = snapped >= 0 ? snapped : _ctx.getSelectedStepIdx();
+    const recState = _ctx.getLiveRecState();
+    const recKey = `${_ctx.state.currentPattern}:${track.id}:${targetStep}`;
+    const nowMs = performance.now();
+    const existing = _ctx.getCurrentPattern().tracks[track.id][targetStep];
+    const shouldMerge = existing?.active && recKey === recState.key && (nowMs - recState.time) <= 240;
+    _ctx.pushUndo();
+    let mergedNotes = [clamped];
+    if (shouldMerge) {
+      const prevNotes = getStepNotes(existing, clamped);
+      mergedNotes = [...new Set([...prevNotes, clamped])].sort((a, b) => a - b);
+    }
+    const stepObj = createStep(true, mergedNotes[0], vel, 100);
+    if (mergedNotes.length > 1) stepObj.notes = mergedNotes;
+    _ctx.getCurrentPattern().tracks[track.id][targetStep] = stepObj;
+    _ctx.setLiveRecState(recKey, nowMs, targetStep);
+    _ctx.scheduleSave();
+    _ctx.renderSeqView();
+    _ctx.renderPatternBar();
+  }
+}
+
+function getScaleInfo() {
+  const { root = 0, type = 'minor' } = _ctx?.state?.scale || {};
+  const intervals = SCALES[type]?.intervals || SCALES.minor.intervals;
+  return { root: ((root % 12) + 12) % 12, intervals };
+}
+
+function bindMultiPadPointer(containerEl, selector, tag) {
+  const activeByPtr = new Map();
+  containerEl.onpointerdown = (e) => {
+    e.preventDefault();
+    containerEl.setPointerCapture?.(e.pointerId);
+    const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest(selector);
+    if (hit && containerEl.contains(hit)) {
+      activeByPtr.set(e.pointerId, hit);
+      triggerAltPadNote(Number(hit.dataset.note), 0.86, hit, tag);
+    }
+  };
+  containerEl.onpointermove = (e) => {
+    if (!activeByPtr.has(e.pointerId)) return;
+    const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest(selector);
+    if (hit && containerEl.contains(hit) && hit !== activeByPtr.get(e.pointerId)) {
+      activeByPtr.set(e.pointerId, hit);
+      triggerAltPadNote(Number(hit.dataset.note), 0.78, hit, tag);
+    }
+  };
+  const endPtr = (e) => {
+    activeByPtr.delete(e.pointerId);
+    if (containerEl.hasPointerCapture?.(e.pointerId)) containerEl.releasePointerCapture(e.pointerId);
+  };
+  containerEl.onpointerup = endPtr;
+  containerEl.onpointercancel = endPtr;
+}
+
+export function renderMelodicPads() {
+  if (!_ctx) return;
+  const ctrlBar = $('mpads-ctrl-bar');
+  const gridEl = $('mpads-grid');
+  if (!ctrlBar || !gridEl) return;
+
+  const { root, intervals } = getScaleInfo();
+
+  ctrlBar.innerHTML = '';
+  const octGrp = document.createElement('div');
+  octGrp.className = 'alt-pad-ctrl-group';
+  const octDn = document.createElement('button');
+  octDn.type = 'button';
+  octDn.className = 'btn-chip';
+  octDn.textContent = 'OCT −';
+  octDn.addEventListener('click', () => {
+    melodicPadOct = Math.max(1, melodicPadOct - 1);
+    haptic(5);
+    renderMelodicPads();
+  });
+  const octLbl = document.createElement('span');
+  octLbl.className = 'alt-pad-oct-lbl';
+  octLbl.textContent = `O${melodicPadOct}`;
+  const octUp = document.createElement('button');
+  octUp.type = 'button';
+  octUp.className = 'btn-chip';
+  octUp.textContent = 'OCT +';
+  octUp.addEventListener('click', () => {
+    melodicPadOct = Math.min(6, melodicPadOct + 1);
+    haptic(5);
+    renderMelodicPads();
+  });
+  octGrp.append(octDn, octLbl, octUp);
+
+  const modeBtn = document.createElement('button');
+  modeBtn.type = 'button';
+  modeBtn.className = `btn-chip ${melodicPadScaleLock ? 'active' : ''}`;
+  modeBtn.textContent = melodicPadScaleLock ? 'SCALE LOCK' : 'CHROMATIC';
+  modeBtn.addEventListener('click', () => {
+    melodicPadScaleLock = !melodicPadScaleLock;
+    haptic(6);
+    renderMelodicPads();
+  });
+  ctrlBar.append(octGrp, modeBtn);
+
+  gridEl.innerHTML = '';
+  const baseMidi = (melodicPadOct + 1) * 12 + root;
+
+  // Render rows top (row 3) to bottom (row 0) so pitch ascends left-to-right, bottom-to-top
+  for (let row = 3; row >= 0; row--) {
+    for (let col = 0; col < 4; col++) {
+      const idx = row * 4 + col;
+      let note = baseMidi + idx;
+      let degLabel = '';
+      let isRoot = false;
+      let inScale = true;
+
+      if (melodicPadScaleLock) {
+        const octOff = Math.floor(idx / intervals.length);
+        const degIdx = idx % intervals.length;
+        note = baseMidi + octOff * 12 + intervals[degIdx];
+        isRoot = degIdx === 0;
+        degLabel = ROMAN_DEG[degIdx] || `${degIdx + 1}`;
+      } else {
+        const relPc = ((note - root) % 12 + 12) % 12;
+        const scalePos = intervals.indexOf(relPc);
+        isRoot = relPc === 0;
+        inScale = scalePos >= 0;
+        degLabel = scalePos >= 0 ? (ROMAN_DEG[scalePos] || `${scalePos + 1}`) : '·';
+      }
+
+      note = Math.max(24, Math.min(96, note));
+      const pad = document.createElement('button');
+      pad.type = 'button';
+      pad.className = `mpad-btn ${isRoot ? 'is-root' : ''} ${inScale ? 'in-scale' : 'out-scale'}`;
+      pad.dataset.note = String(note);
+      pad.innerHTML = `<span class="mpad-note">${midiToName(note)}</span><span class="mpad-deg">${degLabel}</span>`;
+      gridEl.appendChild(pad);
+    }
+  }
+
+  bindMultiPadPointer(gridEl, '.mpad-btn', 'PAD');
+}
+
+export function renderHexPad() {
+  if (!_ctx) return;
+  const ctrlBar = $('hex-ctrl-bar');
+  const gridEl = $('hex-grid');
+  if (!ctrlBar || !gridEl) return;
+
+  const { root, intervals } = getScaleInfo();
+
+  ctrlBar.innerHTML = '';
+  const octGrp = document.createElement('div');
+  octGrp.className = 'alt-pad-ctrl-group';
+  const octDn = document.createElement('button');
+  octDn.type = 'button';
+  octDn.className = 'btn-chip';
+  octDn.textContent = 'OCT −';
+  octDn.addEventListener('click', () => {
+    hexPadOct = Math.max(1, hexPadOct - 1);
+    haptic(5);
+    renderHexPad();
+  });
+  const octLbl = document.createElement('span');
+  octLbl.className = 'alt-pad-oct-lbl';
+  octLbl.textContent = `O${hexPadOct}`;
+  const octUp = document.createElement('button');
+  octUp.type = 'button';
+  octUp.className = 'btn-chip';
+  octUp.textContent = 'OCT +';
+  octUp.addEventListener('click', () => {
+    hexPadOct = Math.min(6, hexPadOct + 1);
+    haptic(5);
+    renderHexPad();
+  });
+  octGrp.append(octDn, octLbl, octUp);
+
+  const rightGrp = document.createElement('div');
+  rightGrp.className = 'alt-pad-ctrl-group';
+  const layoutBtn = document.createElement('button');
+  layoutBtn.type = 'button';
+  layoutBtn.className = 'btn-chip active';
+  layoutBtn.textContent = hexLayoutMode === 'harmonic' ? 'HARMONIC' : 'WICKI-H';
+  layoutBtn.title = 'Switch between Harmonic Table (triad clusters) and Wicki-Hayden (scale-friendly)';
+  layoutBtn.addEventListener('click', () => {
+    hexLayoutMode = hexLayoutMode === 'harmonic' ? 'wicki' : 'harmonic';
+    haptic(6);
+    renderHexPad();
+  });
+  const dimBtn = document.createElement('button');
+  dimBtn.type = 'button';
+  dimBtn.className = `btn-chip ${hexDimOutScale ? 'active' : ''}`;
+  dimBtn.textContent = 'SCALE GLOW';
+  dimBtn.addEventListener('click', () => {
+    hexDimOutScale = !hexDimOutScale;
+    haptic(5);
+    renderHexPad();
+  });
+  rightGrp.append(layoutBtn, dimBtn);
+  ctrlBar.append(octGrp, rightGrp);
+
+  gridEl.innerHTML = '';
+  const rows = 5;
+  const cols = 5;
+  const baseMidi = (hexPadOct + 1) * 12 + root - 3;
+
+  // Render from top row (rows - 1) down to bottom row (0)
+  for (let r = rows - 1; r >= 0; r--) {
+    const rowEl = document.createElement('div');
+    const isOffset = r % 2 === 1;
+    rowEl.className = `hex-row ${isOffset ? 'is-offset' : ''}`;
+    for (let c = 0; c < cols; c++) {
+      const semiOff = hexLayoutMode === 'harmonic'
+        ? (r * 7 + c * 3 - Math.floor(r / 2) * 3)
+        : (r * 7 + c * 2 - Math.floor(r / 2) * 2);
+      const note = Math.max(24, Math.min(96, baseMidi + semiOff));
+      const relPc = ((note - root) % 12 + 12) % 12;
+      const scalePos = intervals.indexOf(relPc);
+      const isRoot = relPc === 0;
+      const inScale = scalePos >= 0;
+
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.className = `hex-cell ${isRoot ? 'is-root' : ''} ${inScale ? 'in-scale' : (hexDimOutScale ? 'out-scale' : '')}`;
+      cell.dataset.note = String(note);
+      const sub = isRoot ? 'ROOT' : (scalePos >= 0 ? (ROMAN_DEG[scalePos] || '') : '');
+      cell.innerHTML = `<span class="hex-note">${midiToName(note)}</span><span class="hex-sub">${sub}</span>`;
+      rowEl.appendChild(cell);
+    }
+    gridEl.appendChild(rowEl);
+  }
+
+  bindMultiPadPointer(gridEl, '.hex-cell', 'HEX');
 }

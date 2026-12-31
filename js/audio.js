@@ -802,6 +802,7 @@ export class AudioEngine {
       case 'pad': this._playPad(effTrack, freq, velocity, t, gateSec); break;
       case 'lead': this._playLead(effTrack, freq, velocity, t, gateSec); break;
       case 'pluck': this._playPluck(effTrack, freq, velocity, t, gateSec); break;
+      case 'guitar': this._playGuitar(effTrack, freq, velocity, t, gateSec); break;
       case 'lofi': this._playLofi(effTrack, freq, velocity, t, gateSec); break;
       case 'sampler': this._playSample(effTrack.sampleId || `track-${effTrack.id}`, effTrack.id, effTrack, effTrack.sampleRoot ?? 60, note, velocity, t, gateSec, 1.0); break;
       default: this._playFM(effTrack, freq, velocity, t, gateSec);
@@ -892,6 +893,13 @@ export class AudioEngine {
     } else if (track.engine === 'lead') {
       addOsc('sawtooth', freq);
       addOsc('square', freq * (1 + (track.drive || 0) * 0.012));
+    } else if (track.engine === 'guitar') {
+      const buf = this._getGuitarBuffer(freq, track.filter ?? 0.72, track.decay ?? 0.58, 2.2, track.presetId === 'gtr-nylon' || track.presetId === 'gtr-bossa');
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(filter);
+      src.start(t);
+      oscs.push(src);
     } else if (track.engine === 'lofi') {
       const o = this.ctx.createOscillator();
       const lfo = this.ctx.createOscillator();
@@ -1283,6 +1291,167 @@ export class AudioEngine {
     this._connectOutput(env, track.id, track, vel, t);
     osc1.start(t); osc2.start(t);
     osc1.stop(t + total + 0.05); osc2.stop(t + total + 0.05);
+  }
+
+  _getGuitarBuffer(freq, brightness = 0.72, decay = 0.58, durationSec = 2.0, isNylon = false) {
+    if (!this._guitarBufCache) this._guitarBufCache = new Map();
+    const sr = this.ctx.sampleRate || 44100;
+    const safeFreq = Math.max(55, Math.min(1800, freq));
+    const bBucket = Math.round(brightness * 10);
+    const dBucket = Math.round(decay * 10);
+    const durBucket = Math.round(durationSec * 2);
+    const key = `${Math.round(safeFreq * 4)}:${bBucket}:${dBucket}:${durBucket}:${isNylon ? 1 : 0}`;
+    if (this._guitarBufCache.has(key)) return this._guitarBufCache.get(key);
+
+    const len = Math.max(256, Math.floor(sr * durationSec));
+    const buf = this.ctx.createBuffer(1, len, sr);
+    const out = buf.getChannelData(0);
+
+    // Exact fractional delay length keeps high strings in tune
+    const periodF = Math.max(4, sr / safeFreq);
+    const periodInt = Math.ceil(periodF) + 2;
+    const delayBuf = new Float32Array(periodInt);
+
+    // Excitation: shaped noise burst + slight fundamental warmth + pick-position comb
+    const exciteLen = Math.max(4, Math.floor(periodF));
+    const pickPos = Math.max(1, Math.floor(periodF * (isNylon ? 0.24 : 0.16)));
+    const lpAlpha = isNylon ? (0.16 + brightness * 0.34) : (0.28 + brightness * 0.56);
+    let lpState = 0;
+    const raw = new Float32Array(exciteLen);
+    for (let i = 0; i < exciteLen; i++) {
+      const n = Math.random() * 2 - 1;
+      lpState = lpState + lpAlpha * (n - lpState);
+      const fund = Math.sin((2 * Math.PI * i) / periodF) * (isNylon ? 0.28 : 0.16);
+      raw[i] = lpState * 0.88 + fund;
+    }
+    // Subtract delayed excitation to emulate plucking position harmonics
+    for (let i = 0; i < exciteLen; i++) {
+      const shifted = i >= pickPos ? raw[i - pickPos] : 0;
+      delayBuf[i] = (raw[i] - 0.55 * shifted) * 0.92;
+    }
+
+    // Damping tuned so low strings ring longer and high strings decay naturally
+    const freqNorm = Math.min(1, Math.max(0, (Math.log2(safeFreq) - 6.3) / 3.5));
+    const baseDamp = 0.986 + decay * 0.0125;
+    const damp = Math.min(0.9985, Math.max(0.96, baseDamp - freqNorm * 0.008 - (isNylon ? 0.004 : 0)));
+    const blend = isNylon ? 0.52 : (0.34 + (1 - brightness) * 0.26);
+
+    let writeIdx = exciteLen % periodInt;
+    let peak = 0.001;
+    let dcPrevX = 0;
+    let dcPrevY = 0;
+    for (let i = 0; i < len; i++) {
+      // Linear interpolation at fractional delay read index
+      let rPos = writeIdx - periodF;
+      while (rPos < 0) rPos += periodInt;
+      const r0 = Math.floor(rPos) % periodInt;
+      const r1 = (r0 + 1) % periodInt;
+      const r2 = (r0 + 2) % periodInt;
+      const frac = rPos - Math.floor(rPos);
+      const s0 = delayBuf[r0] + frac * (delayBuf[r1] - delayBuf[r0]);
+      const s1 = delayBuf[r1] + frac * (delayBuf[r2] - delayBuf[r1]);
+      const filtered = damp * ((1 - blend) * s0 + blend * s1);
+      // Slight DC blocker
+      const y = filtered - dcPrevX + 0.995 * dcPrevY;
+      dcPrevX = filtered;
+      dcPrevY = y;
+      delayBuf[writeIdx] = y;
+      writeIdx = (writeIdx + 1) % periodInt;
+      out[i] = y;
+      const ay = Math.abs(y);
+      if (ay > peak) peak = ay;
+    }
+
+    // Normalize softly so chords and single notes sit evenly
+    const norm = peak > 0.001 ? Math.min(1.6, 0.88 / peak) : 1;
+    for (let i = 0; i < len; i++) out[i] *= norm;
+
+    if (this._guitarBufCache.size > 96) {
+      const firstKey = this._guitarBufCache.keys().next().value;
+      this._guitarBufCache.delete(firstKey);
+    }
+    this._guitarBufCache.set(key, buf);
+    return buf;
+  }
+
+  _playGuitar(track, freq, vel, t, gateSec = null) {
+    const isNylon = track.presetId === 'gtr-nylon' || track.presetId === 'gtr-bossa';
+    const isMute = track.presetId === 'gtr-funk' || track.presetId === 'pluck-guitar';
+    const baseDecay = isMute
+      ? Math.max(0.14, 0.12 + track.decay * 0.45)
+      : Math.max(0.38 + track.decay * 1.45, gateSec ? gateSec * 1.35 : 0);
+    const brightness = Math.max(0.1, Math.min(1, track.filter ?? 0.72));
+    const buf = this._getGuitarBuffer(freq, brightness, track.decay ?? 0.58, Math.min(2.6, baseDecay + 0.25), isNylon);
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+
+    // Velocity-sensitive tone filter
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    const cutoff = (isNylon ? 1400 : 2100) + brightness * 5200 + vel * 1800;
+    lp.frequency.setValueAtTime(Math.min(12000, cutoff), t);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(480, cutoff * (isMute ? 0.28 : 0.45)), t + Math.min(0.65, baseDecay * 0.65));
+
+    // Acoustic body resonance (low woody boom + warm midrange)
+    const bodyLow = this.ctx.createBiquadFilter();
+    bodyLow.type = 'peaking';
+    bodyLow.frequency.setValueAtTime(isNylon ? 115 : 132, t);
+    bodyLow.Q.value = 1.6;
+    bodyLow.gain.value = isMute ? 2.5 : (isNylon ? 5.2 : 4.2);
+
+    const bodyMid = this.ctx.createBiquadFilter();
+    bodyMid.type = 'peaking';
+    bodyMid.frequency.setValueAtTime(isNylon ? 380 : 450, t);
+    bodyMid.Q.value = 1.2;
+    bodyMid.gain.value = isNylon ? 2.8 : 2.2;
+
+    const env = this.ctx.createGain();
+    const peak = isMute ? 0.62 : 0.72;
+    const total = this._applyAdsrOneShot(env, track, peak, 0.002, baseDecay, t);
+
+    src.connect(bodyLow);
+    bodyLow.connect(bodyMid);
+    bodyMid.connect(lp);
+    lp.connect(env);
+
+    // Subtle pick noise transient for tactile pluck realism
+    if (this.noiseBuf && !isNylon) {
+      const pick = this.ctx.createBufferSource();
+      pick.buffer = this.noiseBuf;
+      const pickBP = this.ctx.createBiquadFilter();
+      pickBP.type = 'bandpass';
+      pickBP.frequency.setValueAtTime(2200 + brightness * 2400, t);
+      pickBP.Q.value = 1.4;
+      const pickEnv = this.ctx.createGain();
+      const pGain = Math.min(0.22, 0.06 + vel * 0.12 + (track.drive || 0) * 0.06);
+      pickEnv.gain.setValueAtTime(0.0001, t);
+      pickEnv.gain.linearRampToValueAtTime(pGain, t + 0.0015);
+      pickEnv.gain.exponentialRampToValueAtTime(0.0001, t + 0.014);
+      pick.connect(pickBP);
+      pickBP.connect(pickEnv);
+      pickEnv.connect(env);
+      pick.start(t);
+      pick.stop(t + 0.02);
+    }
+
+    // Subtle 12-string / chorus octave air shimmer
+    let extraSrc = null;
+    if (track.presetId === 'gtr-12str' || track.presetId === 'gtr-chorus') {
+      extraSrc = this.ctx.createBufferSource();
+      extraSrc.buffer = buf;
+      extraSrc.detune.setValueAtTime(track.presetId === 'gtr-12str' ? 1205 : 9, t);
+      const eg = this.ctx.createGain();
+      eg.gain.setValueAtTime(track.presetId === 'gtr-12str' ? 0.24 : 0.36, t);
+      extraSrc.connect(eg);
+      eg.connect(bodyLow);
+      extraSrc.start(t);
+      extraSrc.stop(t + total + 0.08);
+    }
+
+    this._connectOutput(env, track.id, track, vel, t);
+    src.start(t);
+    src.stop(t + total + 0.08);
   }
 
   _playPluck(track, freq, vel, t, gateSec = null) {

@@ -174,6 +174,7 @@ export const SYNTH_ENGINES = [
   { id: 'pad', label: 'PAD' },
   { id: 'lead', label: 'LEAD' },
   { id: 'pluck', label: 'PLUCK' },
+  { id: 'guitar', label: 'GUITAR' },
   { id: 'lofi', label: 'LOFI' },
   { id: 'sampler', label: 'SAMPLER' }
 ];
@@ -247,7 +248,7 @@ export const SYNTH_PRESETS = [
   { id: 'lead-acid', cat: 'lead', engine: 'lead', name: 'Acid Scream', note: 60, tune: 0, decay: 0.3, filter: 0.92, drive: 0.92, reverb: 0.24, delay: 0.38, level: 0.56 },
   { id: 'lead-bell', cat: 'lead', engine: 'lead', name: 'Bright Poly', note: 69, tune: 0, decay: 0.38, filter: 0.64, drive: 0.26, reverb: 0.3, delay: 0.32, level: 0.6 },
   { id: 'pluck-trance', cat: 'pluck', engine: 'pluck', name: 'Trance Gate', note: 60, tune: 0, decay: 0.22, filter: 0.86, drive: 0.52, reverb: 0.44, delay: 0.52, level: 0.66 },
-  { id: 'pluck-guitar', cat: 'guitar', engine: 'pluck', name: 'Muted Guitar', note: 52, tune: 0, decay: 0.28, filter: 0.48, drive: 0.28, reverb: 0.26, delay: 0.3, level: 0.7 },
+  { id: 'pluck-guitar', cat: 'guitar', engine: 'guitar', name: 'Muted Guitar', note: 52, tune: 0, decay: 0.28, filter: 0.48, drive: 0.28, reverb: 0.26, delay: 0.3, level: 0.7 },
   { id: 'pluck-bubble', cat: 'pluck', engine: 'pluck', name: 'Reso Bubble', note: 67, tune: 0, decay: 0.18, filter: 0.76, drive: 0.72, reverb: 0.28, delay: 0.42, level: 0.66 },
   { id: 'lofi-mellotron', cat: 'lofi', engine: 'lofi', name: 'Tape Flute', note: 62, tune: 0, decay: 0.76, filter: 0.34, drive: 0.42, reverb: 0.66, delay: 0.38, level: 0.58 },
   { id: 'lofi-dream', cat: 'lofi', engine: 'lofi', name: 'Vapor Keys', note: 57, tune: 0, decay: 0.88, filter: 0.3, drive: 0.54, reverb: 0.74, delay: 0.5, level: 0.56 },
@@ -270,17 +271,17 @@ export const SYNTH_PRESETS = [
   { id: 'bass-fretless', cat: 'bass', engine: 'bass', name: 'Warm Fretless', note: 38, tune: 0, decay: 0.64, filter: 0.3, drive: 0.18, reverb: 0.14, delay: 0.06, level: 0.84 },
 
   // GUITAR GENRE PACK (14 total incl. Muted Guitar)
-  { id: 'gtr-nylon', cat: 'guitar', engine: 'pluck', name: 'Nylon Guitar', note: 52, tune: 0, decay: 0.56, filter: 0.54, drive: 0.14, reverb: 0.34, delay: 0.18, level: 0.74 },
-  { id: 'gtr-steel', cat: 'guitar', engine: 'pluck', name: 'Steel Folk', note: 52, tune: 0, decay: 0.62, filter: 0.84, drive: 0.24, reverb: 0.3, delay: 0.22, level: 0.72 },
-  { id: 'gtr-strat', cat: 'guitar', engine: 'pluck', name: 'Clean Strat', note: 55, tune: 0, decay: 0.5, filter: 0.78, drive: 0.32, reverb: 0.38, delay: 0.3, level: 0.7 },
-  { id: 'gtr-funk', cat: 'guitar', engine: 'pluck', name: 'Funk Mute', note: 55, tune: 0, decay: 0.16, filter: 0.72, drive: 0.42, reverb: 0.2, delay: 0.28, level: 0.74 },
+  { id: 'gtr-nylon', cat: 'guitar', engine: 'guitar', name: 'Nylon Guitar', note: 52, tune: 0, decay: 0.56, filter: 0.54, drive: 0.14, reverb: 0.34, delay: 0.18, level: 0.74 },
+  { id: 'gtr-steel', cat: 'guitar', engine: 'guitar', name: 'Steel Folk', note: 52, tune: 0, decay: 0.62, filter: 0.84, drive: 0.24, reverb: 0.3, delay: 0.22, level: 0.72 },
+  { id: 'gtr-strat', cat: 'guitar', engine: 'guitar', name: 'Clean Strat', note: 55, tune: 0, decay: 0.5, filter: 0.78, drive: 0.32, reverb: 0.38, delay: 0.3, level: 0.7 },
+  { id: 'gtr-funk', cat: 'guitar', engine: 'guitar', name: 'Funk Mute', note: 55, tune: 0, decay: 0.16, filter: 0.72, drive: 0.42, reverb: 0.2, delay: 0.28, level: 0.74 },
   { id: 'gtr-jazz', cat: 'guitar', engine: 'lofi', name: 'Jazz Hollow', note: 52, tune: 0, decay: 0.64, filter: 0.34, drive: 0.2, reverb: 0.36, delay: 0.18, level: 0.72 },
   { id: 'gtr-crunch', cat: 'guitar', engine: 'lead', name: 'Crunch GTR', note: 52, tune: 0, decay: 0.42, filter: 0.7, drive: 0.82, reverb: 0.24, delay: 0.26, level: 0.62 },
-  { id: 'gtr-12str', cat: 'guitar', engine: 'pluck', name: '12-String Air', note: 57, tune: 0, decay: 0.68, filter: 0.92, drive: 0.28, reverb: 0.5, delay: 0.38, level: 0.68 },
-  { id: 'gtr-bossa', cat: 'guitar', engine: 'pluck', name: 'Bossa Nylon', note: 52, tune: 0, decay: 0.48, filter: 0.46, drive: 0.1, reverb: 0.42, delay: 0.14, level: 0.74 },
-  { id: 'gtr-tele', cat: 'guitar', engine: 'pluck', name: 'Tele Twang', note: 55, tune: 0, decay: 0.44, filter: 0.9, drive: 0.38, reverb: 0.28, delay: 0.24, level: 0.72 },
-  { id: 'gtr-chorus', cat: 'guitar', engine: 'pluck', name: 'Chorus Dream', note: 57, tune: 0, decay: 0.72, filter: 0.74, drive: 0.22, reverb: 0.62, delay: 0.44, level: 0.68 },
-  { id: 'gtr-surf', cat: 'guitar', engine: 'pluck', name: 'Surf Reverb', note: 52, tune: 0, decay: 0.52, filter: 0.82, drive: 0.46, reverb: 0.78, delay: 0.34, level: 0.68 },
+  { id: 'gtr-12str', cat: 'guitar', engine: 'guitar', name: '12-String Air', note: 57, tune: 0, decay: 0.68, filter: 0.92, drive: 0.28, reverb: 0.5, delay: 0.38, level: 0.68 },
+  { id: 'gtr-bossa', cat: 'guitar', engine: 'guitar', name: 'Bossa Nylon', note: 52, tune: 0, decay: 0.48, filter: 0.46, drive: 0.1, reverb: 0.42, delay: 0.14, level: 0.74 },
+  { id: 'gtr-tele', cat: 'guitar', engine: 'guitar', name: 'Tele Twang', note: 55, tune: 0, decay: 0.44, filter: 0.9, drive: 0.38, reverb: 0.28, delay: 0.24, level: 0.72 },
+  { id: 'gtr-chorus', cat: 'guitar', engine: 'guitar', name: 'Chorus Dream', note: 57, tune: 0, decay: 0.72, filter: 0.74, drive: 0.22, reverb: 0.62, delay: 0.44, level: 0.68 },
+  { id: 'gtr-surf', cat: 'guitar', engine: 'guitar', name: 'Surf Reverb', note: 52, tune: 0, decay: 0.52, filter: 0.82, drive: 0.46, reverb: 0.78, delay: 0.34, level: 0.68 },
   { id: 'gtr-rock', cat: 'guitar', engine: 'lead', name: 'Overdrive Rock', note: 52, tune: 0, decay: 0.46, filter: 0.64, drive: 0.88, reverb: 0.28, delay: 0.22, level: 0.6 },
   { id: 'gtr-bedroom', cat: 'guitar', engine: 'lofi', name: 'Lo-Fi Bedroom', note: 55, tune: 0, decay: 0.58, filter: 0.4, drive: 0.34, reverb: 0.52, delay: 0.32, level: 0.7 }
 ];
