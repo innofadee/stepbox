@@ -1,4 +1,4 @@
-import { NOTE_NAMES, SCALES, createStep, getStepNotes, midiToName } from './data.js';
+import { SCALES, createStep, getStepNotes, midiToName, pcToName } from './data.js';
 import { $, haptic } from './ui-core.js';
 
 let _ctx = null;
@@ -50,8 +50,46 @@ export function isAutoStrumOn() {
 }
 
 let _externalTickFn = null;
-export function fireAutoStrumStepFromSeq(whenTime = null) {
+function clearAutoStrumTimer() {
+  if (autoStrumTimer !== null) {
+    window.clearTimeout(autoStrumTimer);
+    autoStrumTimer = null;
+  }
+}
+
+function startStandaloneAutoStrumTimer() {
+  clearAutoStrumTimer();
+  const scheduleNextTick = () => {
+    if (!autoStrumOn || _ctx?.sequencer?.isPlaying) {
+      clearAutoStrumTimer();
+      return;
+    }
+    if (typeof _externalTickFn === 'function') _externalTickFn();
+    const eighthMs = Math.max(95, (60000 / Math.max(40, _ctx?.state?.bpm || 118)) * 0.5);
+    autoStrumTimer = window.setTimeout(scheduleNextTick, eighthMs);
+  };
+  scheduleNextTick();
+}
+
+export function syncAutoStrumTransport(isPlaying) {
+  if (!autoStrumOn) {
+    clearAutoStrumTimer();
+    return;
+  }
+  if (isPlaying) {
+    clearAutoStrumTimer();
+    autoStrumTick = 0;
+  } else {
+    startStandaloneAutoStrumTimer();
+  }
+}
+
+export function fireAutoStrumStepFromSeq(whenTime = null, stepIdx = null) {
   if (!autoStrumOn || typeof _externalTickFn !== 'function') return;
+  clearAutoStrumTimer();
+  if (typeof stepIdx === 'number' && stepIdx >= 0) {
+    autoStrumTick = Math.floor(stepIdx / 2);
+  }
   _externalTickFn(whenTime);
 }
 
@@ -59,10 +97,7 @@ export function stopAutoStrum() {
   autoStrumOn = false;
   autoStrumTick = 0;
   _externalTickFn = null;
-  if (autoStrumTimer !== null) {
-    window.clearTimeout(autoStrumTimer);
-    autoStrumTimer = null;
-  }
+  clearAutoStrumTimer();
 }
 
 // Always returns exactly 6 entries (null = muted string X) so the fretboard never jumps height!
@@ -114,8 +149,8 @@ export function getStrumChordInfo(degIdx = strumDegreeIdx) {
   const qual = thirdDist === 3 ? (fifthDist === 6 ? '°' : 'm') : (thirdDist === 4 ? '' : '°');
   const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
   return {
-    label: `${roman[deg] || deg + 1} ${NOTE_NAMES[notePc]}${qual}`,
-    shortLabel: `${NOTE_NAMES[notePc]}${qual}`,
+    label: `${roman[deg] || deg + 1} ${pcToName(notePc, state.scale)}${qual}`,
+    shortLabel: `${pcToName(notePc, state.scale)}${qual}`,
     notes: buildGuitarVoicing6(notePc, qual)
   };
 }
@@ -193,13 +228,9 @@ export function renderStrumPad() {
       _externalTickFn = fireTick;
       // When sequencer is playing, let onStepAudio drive exact metronome-synced 8th notes!
       if (!_ctx.sequencer.isPlaying) {
-        const scheduleNextTick = () => {
-          if (!autoStrumOn || _ctx.sequencer.isPlaying) return;
-          fireTick();
-          const eighthMs = Math.max(95, (60000 / Math.max(40, _ctx.state.bpm || 118)) * 0.5);
-          autoStrumTimer = window.setTimeout(scheduleNextTick, eighthMs);
-        };
-        scheduleNextTick();
+        startStandaloneAutoStrumTimer();
+      } else {
+        clearAutoStrumTimer();
       }
     }
     renderStrumPad();
@@ -338,7 +369,7 @@ export function renderStrumPad() {
       } else {
         const n = Math.max(24, Math.min(96, baseNote + off));
         cell.dataset.note = String(n);
-        cell.innerHTML = `<span class="strum-str-note">${isOpen ? `${STRING_NAMES[strIdx]} · ` : ''}${midiToName(n)}</span>`;
+        cell.innerHTML = `<span class="strum-str-note">${isOpen ? `${STRING_NAMES[strIdx]} · ` : ''}${midiToName(n, _ctx.state.scale)}</span>`;
       }
       row.appendChild(cell);
     });
@@ -359,7 +390,7 @@ export function renderStrumPad() {
       ? timeOverride
       : (_ctx.audio.ctx ? _ctx.audio.ctx.currentTime + 0.002 : null);
     _ctx.audio.trigger(track, note, vel, audioT, 0.58);
-    _ctx.audio.noteEvent(track.id, `${curInfo.shortLabel}${fret ? `+${fret}` : ''} ${midiToName(note)}`);
+    _ctx.audio.noteEvent(track.id, `${curInfo.shortLabel}${fret ? `+${fret}` : ''} ${midiToName(note, _ctx.state.scale)}`);
     if (_ctx.midi.enabled && track.midiEnabled) {
       _ctx.midi.sendNote(track.midiChannel, note + (track.tune || 0), vel, 420, sharedTs);
     }
@@ -447,7 +478,7 @@ function triggerAltPadNote(note, vel = 0.84, el = null, tag = 'PAD') {
   _ctx.audio.unlock();
   const audioT = _ctx.audio.ctx ? _ctx.audio.ctx.currentTime + 0.002 : null;
   _ctx.audio.trigger(track, clamped, vel, audioT, 0.56);
-  _ctx.audio.noteEvent(track.id, `${tag} ${midiToName(clamped)}`);
+  _ctx.audio.noteEvent(track.id, `${tag} ${midiToName(clamped, _ctx.state.scale)}`);
   if (_ctx.midi.enabled && track.midiEnabled) {
     _ctx.midi.sendNote(track.midiChannel, clamped + (track.tune || 0), vel, 380, performance.now());
   }
@@ -587,7 +618,7 @@ export function renderMelodicPads() {
       pad.type = 'button';
       pad.className = `mpad-btn ${isRoot ? 'is-root' : ''} ${inScale ? 'in-scale' : 'out-scale'}`;
       pad.dataset.note = String(note);
-      pad.innerHTML = `<span class="mpad-note">${midiToName(note)}</span><span class="mpad-deg">${degLabel}</span>`;
+      pad.innerHTML = `<span class="mpad-note">${midiToName(note, _ctx.state.scale)}</span><span class="mpad-deg">${degLabel}</span>`;
       gridEl.appendChild(pad);
     }
   }
@@ -672,7 +703,7 @@ export function renderHexPad() {
       cell.className = `hex-cell ${isRoot ? 'is-root' : ''} ${inScale ? 'in-scale' : (hexDimOutScale ? 'out-scale' : '')}`;
       cell.dataset.note = String(note);
       const sub = isRoot ? 'ROOT' : (scalePos >= 0 ? (ROMAN_DEG[scalePos] || '') : '');
-      cell.innerHTML = `<span class="hex-note">${midiToName(note)}</span><span class="hex-sub">${sub}</span>`;
+      cell.innerHTML = `<span class="hex-note">${midiToName(note, _ctx.state.scale)}</span><span class="hex-sub">${sub}</span>`;
       rowEl.appendChild(cell);
     }
     gridEl.appendChild(rowEl);

@@ -36,6 +36,8 @@ export const SKIFF_THEMES = {
 };
 
 export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+export const NOTE_NAMES_FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+const FLAT_MAJOR_PCS = new Set([5, 10, 3, 8, 1, 6]); // F, Bb, Eb, Ab, Db, Gb
 
 export const SCALES = {
   minor: { label: 'Minor', intervals: [0, 2, 3, 5, 7, 8, 10] },
@@ -45,12 +47,32 @@ export const SCALES = {
   chromatic: { label: 'Chromatic', intervals: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }
 };
 
+export function useFlatsForScale(scale) {
+  if (!scale || typeof scale !== 'object') return false;
+  const root = ((Number(scale.root) || 0) % 12 + 12) % 12;
+  const type = scale.type || 'minor';
+  let relMajor = root;
+  if (type === 'minor' || type === 'pentatonic') relMajor = (root + 3) % 12;
+  else if (type === 'dorian') relMajor = (root + 10) % 12;
+  else if (type === 'chromatic') return [5, 10, 3, 8, 1].includes(root);
+  return FLAT_MAJOR_PCS.has(relMajor);
+}
+
+export function getNoteNamesForScale(scale) {
+  return useFlatsForScale(scale) ? NOTE_NAMES_FLAT : NOTE_NAMES;
+}
+
+export function pcToName(pc, scale = null) {
+  const names = scale ? getNoteNamesForScale(scale) : NOTE_NAMES;
+  return names[((pc % 12) + 12) % 12];
+}
+
 export function midiToFreq(midi) {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
-export function midiToName(midi) {
-  const n = NOTE_NAMES[((midi % 12) + 12) % 12];
+export function midiToName(midi, scale = null) {
+  const n = pcToName(midi, scale);
   const o = Math.floor(midi / 12) - 1;
   return `${n}${o}`;
 }
@@ -87,10 +109,10 @@ export const CHORD_VOICINGS = [
   { id: 'add9', label: 'add9', intervals: [0, 4, 7, 14] }
 ];
 
-export function formatStepNotes(step, fallbackNote = 60) {
+export function formatStepNotes(step, fallbackNote = 60, scale = null) {
   const notes = getStepNotes(step, fallbackNote);
-  if (notes.length <= 1) return midiToName(notes[0]);
-  return `${midiToName(notes[0])}+${notes.length - 1}`;
+  if (notes.length <= 1) return midiToName(notes[0], scale);
+  return `${midiToName(notes[0], scale)}+${notes.length - 1}`;
 }
 
 export function hasStepLocks(step) {

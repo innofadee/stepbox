@@ -1,4 +1,4 @@
-import { CHORD_VOICINGS, NOTE_NAMES, SCALES } from './data.js';
+import { CHORD_VOICINGS, SCALES, pcToName } from './data.js';
 
 export const $ = (id) => document.getElementById(id);
 
@@ -88,13 +88,15 @@ export async function syncWakeLock(active) {
 export function populateScaleSelects(scale, rootSel, typeSel) {
   if (rootSel) {
     if (!rootSel.options.length) {
-      NOTE_NAMES.forEach((name, idx) => {
+      for (let idx = 0; idx < 12; idx++) {
         const opt = document.createElement('option');
         opt.value = String(idx);
-        opt.textContent = name;
         rootSel.appendChild(opt);
-      });
+      }
     }
+    Array.from(rootSel.options).forEach((opt, idx) => {
+      opt.textContent = pcToName(idx, { root: idx, type: scale.type });
+    });
     rootSel.value = String(scale.root);
   }
   if (typeSel) {

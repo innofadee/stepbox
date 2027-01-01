@@ -185,10 +185,12 @@ export function syncSamplerPanel() {
       for (let m = 36; m <= 84; m++) {
         const opt = document.createElement('option');
         opt.value = String(m);
-        opt.textContent = midiToName(m);
         rootSel.appendChild(opt);
       }
     }
+    Array.from(rootSel.options).forEach((opt) => {
+      opt.textContent = midiToName(Number(opt.value), _ctx?.state?.scale);
+    });
     rootSel.value = String(track.sampleRoot ?? 60);
   }
 

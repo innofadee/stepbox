@@ -446,6 +446,61 @@ html, body {
   flex-wrap: wrap;
 }
 
+.panel-header.keys-panel-header {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.keys-title-group {
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 5px;
+  overflow: hidden;
+}
+
+.keys-title-group .panel-title {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.keys-title-group .track-badge-btn {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  display: block;
+}
+
+.keys-mode-switch {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+
+.keys-mode-switch .btn-chip {
+  padding: 4px 6px;
+  font-size: 0.62rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .keys-panel-header:not(:has(#keys-mode-switch.hidden)) .panel-title {
+    display: none;
+  }
+
+  .keys-title-group .track-badge-btn {
+    padding: 3px 6px;
+    font-size: 0.66rem;
+  }
+
+  .keys-mode-switch .btn-chip {
+    padding: 4px 5px;
+    font-size: 0.6rem;
+    min-height: 26px;
+  }
+}
+
 .panel-title-group {
   display: flex;
   align-items: center;
